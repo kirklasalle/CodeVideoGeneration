@@ -1,5 +1,6 @@
 # Generated media outputs, Scene IRs, and Studio runtime artifacts
 lab/output/
+lab/projects/
 
 # Python bytecode & virtual environments
 __pycache__/

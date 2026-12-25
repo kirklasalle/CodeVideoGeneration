@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-CodeVideo Studio Local Web Server (`v0.6.0`)
+CodeVideo Studio Local Web Server (`v0.7.0`)
 ============================================
 Zero-dependency Python 3 stdlib ThreadingHTTPServer serving the clean, modern,
-resizable, Dark/Light 4-step Studio UI (`lab/studio/`) and a hardened REST API
-wrapping the Universal Artifact-to-Video Compiler, native Rust HD renderer,
-binary AVI verifier, and dual Ollama / llama.cpp Vision LLM client.
+resizable, Dark/Light Tri-Profile Studio UI (`lab/studio/`):
+  - Profile 1: Animated Slides (Universal Artifact Compiler + native Rust HD engine)
+  - Profile 2: 2D Animation (Local 2.5D multi-plane production + style matrix)
+  - Profile 3: True Video Production (Local voiced 2.5D previz + GPU backend ready)
 
 Run:
   python lab/studio_server.py
@@ -27,6 +28,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.parse
 import uuid
 import webbrowser
@@ -38,6 +40,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 STUDIO_DIR = SCRIPT_DIR / "studio"
 OUTPUT_DIR = SCRIPT_DIR / "output"
+PROJECTS_DIR = SCRIPT_DIR / "projects"
 UPLOAD_DIR = Path(tempfile.gettempdir()) / "codevideo_studio_uploads"
 KEYFRAMES_DIR = OUTPUT_DIR / "_studio_keyframes"
 _RUST_EXE_NAME = "pure_code_video_rs.exe" if os.name == "nt" else "pure_code_video_rs"
@@ -70,11 +73,25 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from engine.artifacts import _classify, collect_artifact_paths, compile_artifacts_to_ir  # noqa: E402
+from engine.cinema_assembler import render_story_local_25d  # noqa: E402
 from engine.ffmpeg_pipe import (  # noqa: E402
     extract_keyframes_ffmpeg,
     probe_ffmpeg_capabilities,
     verify_compressed_media,
 )
+from engine.projects import (  # noqa: E402
+    PROJECT_TEMPLATES,
+    ProjectManager,
+    is_safe_project_id,
+)
+from engine.providers import ProviderSettingsStore, build_provider, validate_provider_url  # noqa: E402
+from engine.story_ir import (  # noqa: E402
+    STUDIO_PROFILES,
+    build_demo_story_payload,
+    compile_story_to_ir,
+    get_story_catalog,
+)
+from engine.tracing import TraceLogger, is_safe_job_id, new_trace_id  # noqa: E402
 from engine.vision_llm import (  # noqa: E402
     DEFAULT_LLAMACPP_URL,
     DEFAULT_OLLAMA_URL,
@@ -84,6 +101,7 @@ from engine.vision_llm import (  # noqa: E402
     unload_ollama_model,
     validate_vlm_url,
 )
+from engine.voice_engine import probe_local_voice_capabilities  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Errors, Helpers & Safe Path Handling
@@ -151,6 +169,217 @@ def _validate_edited_ir_paths(edited_ir: Dict[str, Any], allowed_roots: Sequence
         if not isinstance(src, str):
             raise _HttpError(400, f"Act {idx + 1} source_path must be a string.")
         _validate_input_path(src, allowed_roots)
+
+
+def _validate_and_normalize_story_paths(
+    payload: Dict[str, Any], allowed_roots: Sequence[Path]
+) -> Dict[str, Any]:
+    """Validate every file path referenced by a Story compile/render payload."""
+    clean = dict(payload)
+    raw_prot = payload.get("protagonist")
+    prot = dict(raw_prot) if isinstance(raw_prot, dict) else {}
+
+    def _chk(val: Any) -> str:
+        s = str(val or "").strip()
+        if not s:
+            return ""
+        return str(_validate_input_path(s, allowed_roots))
+
+    if "image_path" in prot or "protagonist_image_path" in clean:
+        norm = _chk(prot.get("image_path") or clean.get("protagonist_image_path"))
+        prot["image_path"] = norm
+        clean["protagonist_image_path"] = norm
+    if "voice_sample_path" in prot or "voice_sample_path" in clean:
+        norm = _chk(prot.get("voice_sample_path") or clean.get("voice_sample_path"))
+        prot["voice_sample_path"] = norm
+        clean["voice_sample_path"] = norm
+    if prot:
+        clean["protagonist"] = prot
+    if "score_audio_path" in clean:
+        clean["score_audio_path"] = _chk(clean.get("score_audio_path"))
+    return clean
+
+
+def _validate_project_payload_paths(
+    payload: Dict[str, Any], allowed_roots: Sequence[Path]
+) -> Dict[str, Any]:
+    clean = dict(payload)
+    story = payload.get("story_state")
+    if isinstance(story, dict):
+        clean["story_state"] = _validate_and_normalize_story_paths(story, allowed_roots)
+    slides = payload.get("slides_state")
+    if isinstance(slides, dict):
+        s_copy = dict(slides)
+        arts = slides.get("artifacts")
+        if isinstance(arts, list):
+            new_arts = []
+            for art in arts:
+                if isinstance(art, dict) and art.get("path"):
+                    a_copy = dict(art)
+                    a_copy["path"] = str(_validate_input_path(art["path"], allowed_roots))
+                    new_arts.append(a_copy)
+                else:
+                    new_arts.append(art)
+            s_copy["artifacts"] = new_arts
+        clean["slides_state"] = s_copy
+    return clean
+
+
+def _pil_available() -> bool:
+    try:
+        import PIL  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def _run_story_render_job(
+    server: "StudioServer",
+    job_id: str,
+    payload: Dict[str, Any],
+    out_path: Path,
+    output_format: str,
+) -> None:
+    job = server.jobs.get(job_id) or {}
+    trace_id = str(job.get("trace_id") or new_trace_id())
+    try:
+        with server.tracer.span(
+            "job.story_render",
+            trace_id=trace_id,
+            job_id=job_id,
+            stage="ingest",
+            meta={"output_path": str(out_path), "output_format": output_format},
+        ):
+            with server.render_lock:
+                server.jobs.update(job_id, status="running", stage="ingest", progress=5)
+                story_ir = payload.get("story_ir")
+                if not (isinstance(story_ir, dict) and isinstance(story_ir.get("shots"), list) and story_ir["shots"]):
+                    story_ir = compile_story_to_ir(payload)
+                else:
+                    # Re-validate via compiler while keeping edited shots intact
+                    story_ir = compile_story_to_ir(story_ir)
+
+                ir_path = server.output_dir / "story_ir.json"
+                _atomic_write_text(ir_path, json.dumps(story_ir, indent=2))
+                server.jobs.latest_story_ir_path = ir_path
+                server.jobs.log(
+                    job_id,
+                    f"[STORY] Compiled {len(story_ir['shots'])} shot(s) for profile='{story_ir['profile']}' "
+                    f"(backend={story_ir['effective_backend']}, style={story_ir['image_style']}, "
+                    f"anim={story_ir['effective_animation_style']}, trace={trace_id})",
+                )
+                if story_ir.get("compute_backend") != "local":
+                    server.jobs.log(job_id, f"[NOTE] {story_ir['backend_note']}")
+
+                def _progress(stage: str, pct: int, msg: str) -> None:
+                    server.jobs.update(job_id, stage=stage, progress=pct)
+                    server.jobs.log(job_id, f"[{stage.upper()}] {msg}")
+
+                provider = None
+                req_backend = str(story_ir.get("compute_backend") or "local").strip().lower()
+                if req_backend != "local":
+                    provider = build_provider(req_backend, server.provider_store, tracer=server.tracer)
+                    if provider is None:
+                        server.jobs.log(
+                            job_id,
+                            f"[NOTE] Backend '{req_backend}' is not configured yet; using Local 2.5D default.",
+                        )
+                    else:
+                        server.jobs.log(
+                            job_id,
+                            f"[PROVIDER] Using configured '{req_backend}' compute backend (trace={trace_id})",
+                        )
+
+                result = render_story_local_25d(
+                    story_ir,
+                    out_path,
+                    keyframes_dir=server.keyframes_dir,
+                    job_id=job_id,
+                    output_format=output_format,
+                    progress_cb=_progress,
+                    tracer=server.tracer,
+                    trace_id=trace_id,
+                    provider=provider,
+                )
+
+            stem = out_path.with_suffix("")
+            ffmpeg_h264 = (
+                f'ffmpeg -i "{out_path}" -c:v libx264 -crf 18 -preset slow '
+                f'-pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart "{stem}_hq.mp4"'
+            )
+            ffmpeg_av1 = (
+                f'ffmpeg -i "{out_path}" -c:v libaom-av1 -crf 30 '
+                f'-pix_fmt yuv420p10le -c:a libopus -b:a 160k "{stem}.mkv"'
+            )
+            server.jobs.update(
+                job_id,
+                status="completed",
+                stage="done",
+                progress=100,
+                file_size_mb=result["file_size_mb"],
+                render_fps=result["render_fps"],
+                codec_used=result["codec_used"],
+                media_url=f"/media/{out_path.name}",
+                verify_passed=True,
+                av_sync_ms=result["av_sync_ms"],
+                keyframes=result["keyframes"],
+                voice_engines=result["voice_engines"],
+                effective_animation_style=result["effective_animation_style"],
+                ffmpeg_h264=ffmpeg_h264,
+                ffmpeg_av1=ffmpeg_av1,
+            )
+            server.jobs.log(
+                job_id,
+                f"[DONE] Local 2.5D film complete -> {out_path.name} "
+                f"({result['file_size_mb']:.2f} MB, {result['duration_s']:.2f}s, "
+                f"sync={result['av_sync_ms']:.2f} ms, voices={','.join(result['voice_engines']) or 'none'})",
+            )
+            proj_id = str(payload.get("project_id") or "").strip()
+            if proj_id and is_safe_project_id(proj_id):
+                server.projects.record_render(
+                    proj_id,
+                    {
+                        "job_id": job_id,
+                        "trace_id": trace_id,
+                        "profile": story_ir.get("profile") or "animation_2d",
+                        "output_name": out_path.name,
+                        "media_url": f"/media/{out_path.name}",
+                        "file_size_mb": result["file_size_mb"],
+                        "duration_s": result["duration_s"],
+                        "av_sync_ms": result["av_sync_ms"],
+                        "codec_used": result["codec_used"],
+                        "keyframes": result["keyframes"],
+                    },
+                )
+    except Exception as exc:
+        tb_str = traceback.format_exc()
+        err_meta = {"trace_id": trace_id, "error_type": type(exc).__name__}
+        if isinstance(exc, OSError):
+            if getattr(exc, "errno", None) is not None:
+                err_meta["errno"] = exc.errno
+            if getattr(exc, "winerror", None) is not None:
+                err_meta["winerror"] = exc.winerror
+        server.tracer.emit(
+            "ERROR",
+            "job.story_render.failed",
+            f"Story render failed: {exc}",
+            trace_id=trace_id,
+            job_id=job_id,
+            stage="error",
+            meta=err_meta,
+            exc=exc,
+        )
+        server.jobs.log(job_id, f"[ERROR] {type(exc).__name__}: {exc} (trace={trace_id})")
+        server.jobs.update(
+            job_id,
+            status="error",
+            stage="error",
+            error=str(exc),
+            error_traceback=tb_str,
+        )
+    finally:
+        with server.slot_lock:
+            server.active_or_queued_renders = max(0, server.active_or_queued_renders - 1)
 
 
 def _resolve_output_target(
@@ -368,19 +597,27 @@ def _extract_act_keyframes(
 # ---------------------------------------------------------------------------
 
 class JobStore:
-    def __init__(self, output_dir: Path, max_jobs: int = MAX_JOBS_RETAINED) -> None:
+    def __init__(
+        self,
+        output_dir: Path,
+        max_jobs: int = MAX_JOBS_RETAINED,
+        tracer: Optional[TraceLogger] = None,
+    ) -> None:
         self._lock = threading.Lock()
         self._jobs: Dict[str, Dict[str, Any]] = {}
         self._order: List[str] = []
         self._max_jobs = max(1, max_jobs)
         self.output_dir = output_dir
+        self.tracer = tracer
         self.latest_ir_path: Path = output_dir / "scene_ir.json"
 
     def create(self, output_path: Path) -> str:
         job_id = uuid.uuid4().hex[:12]
+        trace_id = new_trace_id()
         with self._lock:
             self._jobs[job_id] = {
                 "job_id": job_id,
+                "trace_id": trace_id,
                 "status": "running",
                 "stage": "ingest",
                 "progress": 5,
@@ -402,6 +639,7 @@ class JobStore:
                 "ffmpeg_h264": "",
                 "ffmpeg_av1": "",
                 "error": None,
+                "error_traceback": None,
             }
             self._order.append(job_id)
             while len(self._order) > self._max_jobs:
@@ -411,6 +649,16 @@ class JobStore:
                     break
                 self._order.pop(0)
                 self._jobs.pop(evict_id, None)
+        if self.tracer is not None:
+            self.tracer.emit(
+                "INFO",
+                "job.created",
+                f"Queued render job for {output_path.name}",
+                trace_id=trace_id,
+                job_id=job_id,
+                stage="ingest",
+                meta={"output_path": str(output_path.resolve())},
+            )
         return job_id
 
     def update(self, job_id: str, **kwargs: Any) -> None:
@@ -422,14 +670,28 @@ class JobStore:
             job["elapsed_s"] = round(time.time() - job["started_at"], 2)
 
     def log(self, job_id: str, line: str) -> None:
+        trace_id = ""
+        stage = ""
         with self._lock:
             job = self._jobs.get(job_id)
             if not job:
                 return
             job["logs"].append(line)
-            if len(job["logs"]) > 80:
-                job["logs"] = job["logs"][-80:]
+            if len(job["logs"]) > 120:
+                job["logs"] = job["logs"][-120:]
             job["elapsed_s"] = round(time.time() - job["started_at"], 2)
+            trace_id = str(job.get("trace_id") or "")
+            stage = str(job.get("stage") or "")
+        if self.tracer is not None:
+            lvl = "ERROR" if line.startswith("[ERROR]") else "INFO"
+            self.tracer.emit(
+                lvl,
+                "job.log",
+                line,
+                trace_id=trace_id,
+                job_id=job_id,
+                stage=stage,
+            )
 
     def get(self, job_id: str) -> Optional[Dict[str, Any]]:
         with self._lock:
@@ -644,9 +906,44 @@ def _run_render_job(
             job_id,
             f"[DONE] Studio render complete -> {out_path.name} ({size_mb:.2f} MB, codec={codec_used})",
         )
+        proj_id = str(payload.get("project_id") or "").strip()
+        if proj_id and is_safe_project_id(proj_id):
+            cur_job = server.jobs.get(job_id) or {}
+            server.projects.record_render(
+                proj_id,
+                {
+                    "job_id": job_id,
+                    "trace_id": str(cur_job.get("trace_id") or ""),
+                    "profile": "slides",
+                    "output_name": out_path.name,
+                    "media_url": f"/media/{out_path.name}",
+                    "file_size_mb": size_mb,
+                    "duration_s": round(len(ir["acts"]) * float(ir["act_duration_s"]), 2),
+                    "av_sync_ms": av_sync_ms,
+                    "codec_used": codec_used,
+                    "keyframes": kfs,
+                },
+            )
     except Exception as exc:
-        server.jobs.log(job_id, f"[ERROR] {exc}")
-        server.jobs.update(job_id, status="error", stage="error", error=str(exc))
+        tb_str = traceback.format_exc()
+        trace_id = str((server.jobs.get(job_id) or {}).get("trace_id") or "")
+        server.tracer.emit(
+            "ERROR",
+            "job.slides_render.failed",
+            f"Slides render failed: {exc}",
+            trace_id=trace_id,
+            job_id=job_id,
+            stage="error",
+            exc=exc,
+        )
+        server.jobs.log(job_id, f"[ERROR] {type(exc).__name__}: {exc} (trace={trace_id})")
+        server.jobs.update(
+            job_id,
+            status="error",
+            stage="error",
+            error=str(exc),
+            error_traceback=tb_str,
+        )
     finally:
         tmp_out_path.unlink(missing_ok=True)
         with server.slot_lock:
@@ -666,6 +963,7 @@ class StudioServer(ThreadingHTTPServer):
         *,
         bind_host: str,
         output_dir: Path,
+        projects_dir: Path,
         upload_dir: Path,
         keyframes_dir: Path,
         allowed_input_roots: Sequence[Path],
@@ -675,14 +973,32 @@ class StudioServer(ThreadingHTTPServer):
         self.bind_host = bind_host
         self.csrf_token = secrets.token_urlsafe(32)
         self.output_dir = output_dir.resolve()
+        self.projects_dir = projects_dir.resolve()
         self.upload_dir = upload_dir.resolve()
         self.keyframes_dir = keyframes_dir.resolve()
         self.allowed_input_roots = tuple(p.resolve() for p in allowed_input_roots)
         self.allow_remote_vlm = allow_remote_vlm
-        self.jobs = JobStore(self.output_dir, max_jobs=MAX_JOBS_RETAINED)
+        self.tracer = TraceLogger(self.output_dir / "_logs")
+        self.provider_store = ProviderSettingsStore(self.output_dir / "_secrets" / "providers.json")
+        self.projects = ProjectManager(
+            self.projects_dir,
+            upload_dir=self.upload_dir,
+            tracer=self.tracer,
+        )
+        self.jobs = JobStore(self.output_dir, max_jobs=MAX_JOBS_RETAINED, tracer=self.tracer)
         self.render_lock = threading.Lock()
         self.slot_lock = threading.Lock()
         self.active_or_queued_renders = 0
+        self.tracer.emit(
+            "INFO",
+            "server.start",
+            "CodeVideo Studio v0.8.0 initialized",
+            meta={
+                "host": bind_host,
+                "output_dir": str(self.output_dir),
+                "projects_dir": str(self.projects_dir),
+            },
+        )
 
 
 class StudioHandler(BaseHTTPRequestHandler):
@@ -690,6 +1006,25 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt: str, *args: Any) -> None:
         return  # Keep terminal output calm and readable
+
+    def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
+        parsed = urllib.parse.urlparse(getattr(self, "path", ""))
+        route = parsed.path or ""
+        try:
+            code_int = int(code)
+        except Exception:
+            code_int = 0
+        if route.startswith("/api/"):
+            # Skip noisy 200 status polls so trace logs stay high-signal
+            if route == "/api/render/status" and code_int < 400:
+                return
+            lvl = "ERROR" if code_int >= 500 else ("WARN" if code_int >= 400 else "DEBUG")
+            self.server.tracer.emit(
+                lvl,
+                "http.request",
+                f"{getattr(self, 'command', 'HTTP')} {route} -> {code_int}",
+                meta={"status": code_int, "bytes": str(size)},
+            )
 
     def _send_security_headers(self) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -800,15 +1135,153 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json(
                     200,
                     {
-                        "studio_version": "0.6.0",
+                        "studio_version": "0.8.5",
                         "python_version": sys.version.split()[0],
                         "rust_ready": RUST_BIN.exists(),
                         "rust_bin": str(RUST_BIN),
                         "output_dir": str(self.server.output_dir),
+                        "projects_dir": str(self.server.projects_dir),
+                        "projects_count": self.server.projects.count(),
                         "gpu": _gpu_telemetry(),
                         "ffmpeg": probe_ffmpeg_capabilities(),
+                        "pil_available": _pil_available(),
+                        "local_voice": probe_local_voice_capabilities(),
+                        "default_compute_backend": "local",
+                        "profiles": STUDIO_PROFILES,
                     },
                 )
+                return
+
+            if route == "/api/providers/status":
+                self._send_json(
+                    200,
+                    {
+                        "providers": self.server.provider_store.get_public_status(),
+                        "default_backend": "local",
+                        "colab_notebook": "lab/colab/cvg_gpu_worker.ipynb",
+                    },
+                )
+                return
+
+            if route == "/api/projects":
+                q = (qs.get("q", [""])[0]).strip()
+                pf = (qs.get("profile", [""])[0]).strip()
+                st = (qs.get("status", [""])[0]).strip()
+                inc_arch = (qs.get("archived", ["0"])[0]).strip() in ("1", "true", "yes")
+                self._send_json(
+                    200,
+                    {
+                        "projects": self.server.projects.list_projects(
+                            query=q,
+                            profile=pf,
+                            status=st,
+                            include_archived=inc_arch,
+                        ),
+                        "templates": PROJECT_TEMPLATES,
+                    },
+                )
+                return
+
+            if route.startswith("/api/projects/"):
+                tail = route[len("/api/projects/") :]
+                parts = tail.split("/")
+                pid = urllib.parse.unquote(parts[0])
+                if not is_safe_project_id(pid):
+                    raise _HttpError(400, "Invalid project_id.")
+                if len(parts) == 1:
+                    try:
+                        proj = self.server.projects.get_project(pid)
+                    except FileNotFoundError as exc:
+                        raise _HttpError(404, str(exc)) from exc
+                    self._send_json(200, {"project": proj})
+                    return
+                if len(parts) == 2 and parts[1] == "export":
+                    try:
+                        zip_name, zip_bytes = self.server.projects.export_project_zip_bytes(pid)
+                    except FileNotFoundError as exc:
+                        raise _HttpError(404, str(exc)) from exc
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Length", str(len(zip_bytes)))
+                    self.send_header("Content-Disposition", f'attachment; filename="{zip_name}"')
+                    self.send_header("Cache-Control", "no-store")
+                    self._send_security_headers()
+                    self.end_headers()
+                    self.wfile.write(zip_bytes)
+                    return
+                if len(parts) == 3 and parts[1] == "asset":
+                    fname = urllib.parse.unquote(parts[2])
+                    try:
+                        target = self.server.projects.resolve_asset_path(pid, fname)
+                    except ValueError as exc:
+                        raise _HttpError(403, str(exc)) from exc
+                    except FileNotFoundError as exc:
+                        raise _HttpError(404, str(exc)) from exc
+                    self._serve_file(target)
+                    return
+                raise _HttpError(404, f"Unknown project endpoint: {route}")
+
+            if route == "/api/story/catalog":
+                self._send_json(
+                    200,
+                    {
+                        **get_story_catalog(),
+                        "local_voice": probe_local_voice_capabilities(),
+                        "pil_available": _pil_available(),
+                        "demo_story": build_demo_story_payload(),
+                    },
+                )
+                return
+
+            if route == "/api/story/ir/download":
+                target = getattr(self.server.jobs, "latest_story_ir_path", None)
+                if target is None or not Path(target).exists():
+                    target = self.server.output_dir / "story_ir.json"
+                if not _is_within(Path(target), self.server.output_dir):
+                    self._send_json(403, {"error": "Forbidden path"})
+                    return
+                self._serve_file(Path(target), download_name="story_ir.json")
+                return
+
+            if route == "/api/logs/recent":
+                raw_job_id = (qs.get("job_id", [""])[0]).strip()
+                raw_level = (qs.get("level", [""])[0]).strip()
+                try:
+                    limit = max(1, min(500, int(qs.get("limit", ["150"])[0] or "150")))
+                except ValueError:
+                    limit = 150
+                try:
+                    events = self.server.tracer.read_recent(
+                        limit=limit,
+                        job_id=raw_job_id or None,
+                        level=raw_level or None,
+                    )
+                except ValueError as exc:
+                    raise _HttpError(400, str(exc)) from exc
+                self._send_json(
+                    200,
+                    {
+                        "events": events,
+                        "log_file": str(self.server.tracer.get_main_log_path()),
+                        "trace_jsonl": str(self.server.tracer.jsonl_path),
+                    },
+                )
+                return
+
+            if route == "/api/logs/download":
+                raw_job_id = (qs.get("job_id", [""])[0]).strip()
+                if raw_job_id:
+                    if not is_safe_job_id(raw_job_id):
+                        raise _HttpError(400, "Invalid job_id.")
+                    target = self.server.tracer.get_job_trace_path(raw_job_id)
+                    if target is None or not target.exists():
+                        raise _HttpError(404, "Job trace log not found.")
+                    self._serve_file(target, download_name=f"cvg_trace_{raw_job_id}.jsonl")
+                    return
+                target = self.server.tracer.get_main_log_path()
+                if not target.exists():
+                    raise _HttpError(404, "Trace log not created yet.")
+                self._serve_file(target, download_name="cvg_trace.log")
                 return
 
             if route == "/api/vlm/probe":
@@ -909,6 +1382,96 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._check_post_security(require_json=True)
             payload = self._read_json()
 
+            if route == "/api/providers/config":
+                bid = str(payload.get("backend") or "").strip().lower()
+                if not bid or bid == "local":
+                    raise _HttpError(400, "Specify a configurable backend (colab, remote, cloud_google, cloud_fal).")
+                try:
+                    updated = self.server.provider_store.update(bid, payload)
+                except ValueError as exc:
+                    raise _HttpError(400, str(exc)) from exc
+                self.server.tracer.emit(
+                    "INFO",
+                    "provider.config.updated",
+                    f"Updated provider settings for {bid}",
+                    meta={"backend": bid, "configured": updated.get("configured")},
+                )
+                self._send_json(
+                    200,
+                    {
+                        "backend": bid,
+                        "status": updated,
+                        "providers": self.server.provider_store.get_public_status(),
+                    },
+                )
+                return
+
+            if route == "/api/providers/test":
+                bid = str(payload.get("backend") or "local").strip().lower()
+                if bid == "local":
+                    self._send_json(
+                        200,
+                        {
+                            "online": True,
+                            "provider_id": "local",
+                            "gpu_name": _gpu_telemetry().get("name", "CPU"),
+                            "capabilities": ["local_25d", "local_sapi", "ffmpeg"],
+                            "latency_ms": 0.0,
+                            "message": "Local PC 2.5D & Local Voice ready (default).",
+                        },
+                    )
+                    return
+                try:
+                    if payload.get("worker_url"):
+                        validate_provider_url(str(payload["worker_url"]))
+                    provider = build_provider(bid, self.server.provider_store, tracer=self.server.tracer)
+                    if provider is None:
+                        raise _HttpError(400, f"Backend '{bid}' is not configured yet. Enter URL/token or API key first.")
+                    health = provider.health_check()
+                except _HttpError:
+                    raise
+                except ValueError as exc:
+                    raise _HttpError(400, str(exc)) from exc
+                except Exception as exc:
+                    self._send_json(200, {"online": False, "provider_id": bid, "message": str(exc)})
+                    return
+                self._send_json(200, health)
+                return
+
+            if route == "/api/projects":
+                clean_p = _validate_project_payload_paths(payload, self.server.allowed_input_roots)
+                proj = self.server.projects.create_project(clean_p)
+                self._send_json(201, {"project": proj})
+                return
+
+            if route.startswith("/api/projects/"):
+                tail = route[len("/api/projects/") :]
+                parts = tail.split("/")
+                pid = urllib.parse.unquote(parts[0])
+                if not is_safe_project_id(pid):
+                    raise _HttpError(400, "Invalid project_id.")
+                action = parts[1] if len(parts) == 2 else ""
+                try:
+                    if action == "save":
+                        clean_p = _validate_project_payload_paths(
+                            payload, self.server.allowed_input_roots
+                        )
+                        proj = self.server.projects.save_project(pid, clean_p)
+                        self._send_json(200, {"project": proj})
+                        return
+                    if action == "duplicate":
+                        new_name = str(payload.get("name") or "").strip() or None
+                        proj = self.server.projects.duplicate_project(pid, new_name=new_name)
+                        self._send_json(201, {"project": proj})
+                        return
+                    if action == "delete":
+                        self.server.projects.delete_project(pid)
+                        self._send_json(200, {"ok": True, "deleted": pid})
+                        return
+                except FileNotFoundError as exc:
+                    raise _HttpError(404, str(exc)) from exc
+                raise _HttpError(404, f"Unknown project endpoint: {route}")
+
             if route == "/api/artifacts/samples":
                 samples = [
                     REPO_ROOT / "PRD.md",
@@ -960,6 +1523,73 @@ class StudioHandler(BaseHTTPRequestHandler):
                 ir_file = self.server.output_dir / "scene_ir.json"
                 _atomic_write_text(ir_file, json.dumps(ir, indent=2))
                 self._send_json(200, {"scene_ir": ir, "ir_path": str(ir_file.resolve())})
+                return
+
+            if route == "/api/story/compile":
+                clean_payload = _validate_and_normalize_story_paths(
+                    payload, self.server.allowed_input_roots
+                )
+                story_ir = compile_story_to_ir(clean_payload)
+                ir_file = self.server.output_dir / "story_ir.json"
+                _atomic_write_text(ir_file, json.dumps(story_ir, indent=2))
+                self.server.jobs.latest_story_ir_path = ir_file
+                self._send_json(200, {"story_ir": story_ir, "ir_path": str(ir_file.resolve())})
+                return
+
+            if route == "/api/story/read-script":
+                raw_path = _validate_input_path(payload.get("path") or "", self.server.allowed_input_roots)
+                if not raw_path.exists() or not raw_path.is_file():
+                    raise _HttpError(404, "Script file not found.")
+                if raw_path.stat().st_size > 256 * 1024:
+                    raise _HttpError(413, "Script file exceeds 256 KB text limit.")
+                text = raw_path.read_text(encoding="utf-8", errors="replace")
+                self._send_json(200, {"name": raw_path.name, "text": text})
+                return
+
+            if route == "/api/story/render":
+                if not _pil_available():
+                    raise _HttpError(400, "Pillow (PIL) is required for Local 2.5D rendering.")
+                clean_payload = _validate_and_normalize_story_paths(
+                    payload, self.server.allowed_input_roots
+                )
+                edited_story = payload.get("story_ir")
+                if isinstance(edited_story, dict):
+                    clean_payload["story_ir"] = _validate_and_normalize_story_paths(
+                        edited_story, self.server.allowed_input_roots
+                    )
+
+                ffmpeg_caps = probe_ffmpeg_capabilities()
+                if not ffmpeg_caps.get("available"):
+                    raise _HttpError(400, "FFmpeg is required for Local 2.5D video encoding.")
+
+                raw_fmt = str(payload.get("output_format") or "mp4_h264").strip().lower()
+                if raw_fmt == "avi_raw" or raw_fmt not in _VALID_OUTPUT_FORMATS:
+                    raw_fmt = "mp4_h264"
+                target_ext = ".mkv" if raw_fmt == "mkv_av1" else ".mp4"
+                raw_name = _safe_filename(str(payload.get("output_name") or f"cinema_film{target_ext}"))
+                out_name = f"{Path(raw_name).stem or 'cinema_film'}{target_ext}"
+                out_path = self.server.output_dir / out_name
+
+                with self.server.slot_lock:
+                    if self.server.active_or_queued_renders >= MAX_QUEUED_RENDERS:
+                        raise _HttpError(429, "Render queue is full; please wait for active jobs.")
+                    self.server.active_or_queued_renders += 1
+
+                try:
+                    job_id = self.server.jobs.create(out_path)
+                    worker = threading.Thread(
+                        target=_run_story_render_job,
+                        args=(self.server, job_id, clean_payload, out_path, raw_fmt),
+                        daemon=True,
+                    )
+                    worker.start()
+                except Exception:
+                    with self.server.slot_lock:
+                        self.server.active_or_queued_renders = max(
+                            0, self.server.active_or_queued_renders - 1
+                        )
+                    raise
+                self._send_json(202, {"job_id": job_id, "output_path": str(out_path.resolve())})
                 return
 
             if route == "/api/render":
@@ -1122,21 +1752,24 @@ def create_server(
     port: int = 8765,
     *,
     output_dir: Optional[Path] = None,
+    projects_dir: Optional[Path] = None,
     upload_dir: Optional[Path] = None,
     keyframes_dir: Optional[Path] = None,
     allowed_input_roots: Optional[Sequence[Path]] = None,
     allow_remote_vlm: bool = False,
 ) -> StudioServer:
     resolved_out = (output_dir or OUTPUT_DIR).resolve()
+    resolved_proj = (projects_dir or PROJECTS_DIR).resolve()
     resolved_up = (upload_dir or UPLOAD_DIR).resolve()
     resolved_kf = (keyframes_dir or (resolved_out / "_studio_keyframes")).resolve()
-    roots: List[Path] = [resolved_up, REPO_ROOT]
+    roots: List[Path] = [resolved_up, resolved_proj, REPO_ROOT]
     if allowed_input_roots:
         roots.extend(allowed_input_roots)
     return StudioServer(
         (host, port),
         bind_host=host,
         output_dir=resolved_out,
+        projects_dir=resolved_proj,
         upload_dir=resolved_up,
         keyframes_dir=resolved_kf,
         allowed_input_roots=roots,
@@ -1171,7 +1804,7 @@ def main() -> None:
         allow_remote_vlm=args.allow_remote_vlm,
     )
     url = f"http://{args.host}:{args.port}"
-    print(f"CodeVideo Studio v0.6.0 running at {url}")
+    print(f"CodeVideo Studio v0.8.5 running at {url}")
     print("Press Ctrl+C to stop.")
     if not args.no_open:
         threading.Timer(0.35, lambda: webbrowser.open(url)).start()

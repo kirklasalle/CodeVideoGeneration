@@ -132,6 +132,25 @@ RIFF (total_size - 8) 'AVI '
   - `lab/studio_server.py` isolates uploads outside `OUTPUT_DIR`, enforces per-session `X-CSRF-Token`, `Host`/`Origin`, and `Content-Type: application/json` checks, confines input paths to explicit allowlisted roots, restricts `os.startfile` strictly to `.avi` files directly inside `OUTPUT_DIR`, serializes renders with atomic file replacement, and pairs with zero-`.innerHTML` DOM rendering + strict CSP headers in `lab/studio/app.js`.
 - **Consequence:** Local Studio remains zero-dependency while closing XSS, VLM prompt-injection RCE, LFI, SSRF, DNS-rebinding, and CSRF attack paths.
 
+### ADR-011: Unified Compute Provider Plugins & Colab Pro GPU Worker (`v0.8.5`)
+- **Context:** Local 4 GB Pascal GPUs excel at directing, Local 2.5D animation, local SAPI TTS, VLM critique, and FFmpeg mastering—but cannot natively run frontier photorealistic DiT video models or zero-shot neural voice cloning.
+- **Decision:** Introduce `SynthesisProvider` (`lab/engine/providers/`) behind pure stdlib REST adapters (`HttpWorkerProvider` for `colab`/`remote`, `GoogleVeoProvider` for `cloud_google`, `FalProvider` for `cloud_fal`) paired with a Bearer-authenticated FastAPI worker + Colab Pro L4/A100 notebook (`lab/colab/`). Secrets live locally in gitignored `_secrets/providers.json` (or env vars) and are strictly masked in browser APIs. `local` remains the default backend and automatic fallback.
+- **Consequence:** Users can seamlessly upgrade any project from free Local 2.5D previz to Google Colab Pro, self-hosted GPU workstations, or frontier Cloud APIs without changing `StoryIR`, project files, or mastering code.
+
+### ADR-010: Durable Local Project Management & Asset Promotion (`v0.8.0`)
+- **Context:** Uploaded temp files inside `%TEMP%\codevideo_studio_uploads` do not persist reliably across reboots, and users managing multi-episode stories across all 3 Studio profiles need durable organization, versioning, render history, and portable backups.
+- **Decision:** Store each project in `<projects_dir>/<project_id>/` (`lab/projects/` on `D:`, gitignored) with atomic `project.json` (`cvg.project/v1`) and a dedicated `assets/` directory. On create/save, uploaded temp files are promoted into `assets/` automatically, while `projects_dir` is added to `allowed_input_roots`. Duplicate clones assets with path remapping; Export streams a portable `.cvg.zip` with relative `assets/` paths.
+- **Consequence:** Projects are completely self-contained, resilient across restarts, safely confined against path traversal, and integrated with automated render-history recording and Studio's slide-over Project Hub + `Project & History` inspector tab.
+
+### ADR-009: Tri-Profile Studio, `StoryIR` & Local 2.5D Animation Default (`v0.7.0`)
+- **Context:** Animated slides serve telemetry/explainer decks well, whereas storytellers need character-driven 2D animation and photorealistic cinema directed deterministically from one protagonist image, story/action text, and dialogue—with free, offline **Local 2.5D production as the default** on consumer hardware (`GTX 1050 Ti 4 GB`).
+- **Decision:**
+  - Introduce `cvg.story_ir/v1` (`lab/engine/story_ir.py`) defining curated style/animation catalogs (`parallax_25d` default, `on_twos_cel` 12 fps stepped, `dialogue_cutout`, `generative_2d_i2v`), compute backends (`local` default, plus Phase 3+ slots for `colab`, `remote`, `cloud_google`, `cloud_fal`), dual-route lip-sync routing (`human_driver` vs. `joint_audio_video`), and a deterministic screenplay/story parser.
+  - Add audio-first local voice synthesis (`lab/engine/voice_engine.py`, Windows `System.Speech` via static env-var parameterized PowerShell + FFmpeg mastering, with pure-Python fallback) and RMS speech envelope extraction.
+  - Add `lab/engine/cinema_assembler.py` composing 3-plane parallax shots (1.28× atmospheric backdrop, feathered hero plate with voice-locked illumination pulse, foreground parallax particles), timed subtitles, direct RGB24 streaming into FFmpeg, and sidechain-ducked score/synth mastering.
+  - Surface all three profiles (`Animated Slides`, `2D Animation`, `True Video Production`) behind one hardened local Studio UI (`lab/studio/`) with zero `.innerHTML` and full CSRF + path-allowlist enforcement.
+- **Consequence:** Users can produce voiced, music-scored 2.5D animated shorts and cinema previz locally today with zero cloud spend, while keeping the exact same `StoryIR` contract ready for Phase 2–5 GPU/Colab/Cloud upgrades.
+
 ### ADR-008: Direct FFmpeg Streaming Pipe & Native WAV Audio Mixing (`v0.6.0`)
 - **Context:** Uncompressed `BGR24` AVI files rapidly consume scarce SSD space (`~80 MB` for 4s at `360p`; `~760 MB` for 9.6s at `720p`), and `audio` artifacts previously ignored input WAV waveforms during rendering.
 - **Decision:**

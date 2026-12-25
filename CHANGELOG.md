@@ -17,6 +17,55 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.8.5] - 2026-12-25
+
+### Added
+- **Unified Compute Provider Layer (`lab/engine/providers/`):**
+  - Pure stdlib `SynthesisProvider` interface, SSRF-safe redirect-blocked HTTP client (`validate_provider_url` blocking metadata IPs, `file://`, credentials & remote `http://`), and `ProviderSettingsStore` (`_secrets/providers.json` + env-var fallback, masked `****xxxx` status).
+  - Implemented `HttpWorkerProvider` (`colab` & `remote`), `GoogleVeoProvider` (`cloud_google`: Gemini Image / Veo / Gemini TTS), `FalProvider` (`cloud_fal`: Flux Kontext / Wan I2V / LatentSync), and `build_provider()` registry.
+- **Turnkey Google Colab Pro GPU Worker (`lab/colab/`):**
+  - Added `cvg_worker_server.py` (Bearer-token FastAPI server with lazy VRAM cleanup across `/v1/health`, `/v1/tts`, `/v1/image`, `/v1/video`, `/v1/lipsync`) and valid nbformat 4 notebook `cvg_gpu_worker.ipynb` (L4/A100 GPU + Cloudflare HTTPS quick tunnel).
+- **Pipeline & Studio Integration:** Added `GET /api/providers/status`, `POST /api/providers/config`, `POST /api/providers/test`, Step 2 dynamic **Backend Connection Panel** (`Save Connection` + `Test Connection`), and remote clip normalization/concat/audio mastering in `cinema_assembler.py` with automatic Local 2.5D fallback (keeping `local` as default!).
+
+---
+
+## [0.8.0] - 2026-12-25
+
+### Added
+- **Durable Project Management (`lab/engine/projects.py`):**
+  - Stores projects under `lab/projects/<id>/` (gitignored, on `D:`) with atomic `project.json` (`cvg.project/v1`) and promoted durable `assets/` copies (surviving OS temp cleanup/reboots).
+  - Supports 4 starter templates (`sir_mouse_2d`, `cinema_hero`, `slides_showcase`, `blank`), pinning, search, profile/status filters, archiving, duplication (with path remapping), portable `.cvg.zip` export, tags, director notes, and per-project render history (capped at 25).
+- **Project Management REST API (`lab/studio_server.py`):** Added `GET /api/projects`, `GET /api/projects/<id>`, `GET /api/projects/<id>/asset/<file>`, `GET /api/projects/<id>/export`, `POST /api/projects`, `/save`, `/duplicate`, and `/delete` with full CSRF + path-allowlist hardening and automatic render-history recording on completion.
+- **Studio Project Hub UI/UX (`lab/studio/`):** Added active-project top strip with dirty indicator + `Save (Ctrl+S)`, debounced auto-save (`2.5s`), accessible slide-over Project Hub Drawer (cards grid, quick create, search/filter, inline 2-click delete confirm), and a `Project & History` right-inspector tab with one-click `Open in Review`.
+
+---
+
+## [0.7.1] - 2026-12-25
+
+### Fixed
+- **Cross-Drive `[WinError 17]` Move Failure (`lab/engine/cinema_assembler.py`, `lab/engine/voice_engine.py`):** Created temp working dirs inside `output_path.parent` (same drive as output) and added `_atomic_move_file` with `EXDEV`/`WinError 17` staged copy-and-replace fallback.
+
+### Added
+- **Structured Trace Logging (`lab/engine/tracing.py`):** Rotating `cvg_trace.jsonl`, human-readable `cvg_trace.log`, per-job `jobs/<id>.jsonl`, secret redaction, full tracebacks, `errno`/`winerror` capture, span timings, `GET /api/logs/recent`, `GET /api/logs/download`, Studio Step 3 trace toolbar, and `start_cvg.bat` menu `[8]`.
+
+---
+
+## [0.7.0] - 2026-12-25
+
+### Added
+- **Tri-Profile CodeVideo Studio (`v0.7.0`):**
+  - Added top-level 3-profile switcher (`Animated Slides` | `2D Animation` | `True Video Production`) while keeping 100% backwards compatibility with Profile 1 (`v0.6.0`).
+  - Made **Local PC (`2.5D Animation & Local Voice`)** the explicit **default** compute backend across Profiles 2 & 3, with selectable slots for Google Colab Pro, Remote GPU Worker, Google Veo / Gemini API, and fal.ai (Phase 3+).
+- **Canonical `StoryIR` & Screenplay Compiler (`lab/engine/story_ir.py`):**
+  - Defined `cvg.story_ir/v1` schema with 6 curated 2D image styles (`don_bluth_cel` default, `ghibli_watercolor`, `cinema_anime`, `graphic_novel`, `storybook_gouache`, `editorial_vector`), 4 animation styles (`parallax_25d` default, `on_twos_cel` 12 fps stepped, `dialogue_cutout`, `generative_2d_i2v`), 4 cinema looks, dual-route lip-sync routing (`human_driver` vs. `joint_audio_video`), 6 voice presets, screenplay/story parser, and 1-click *Sir Mouse-A-Lot* demo story.
+- **Audio-First Local Voice Engine (`lab/engine/voice_engine.py`):**
+  - Zero-pip-dependency local voice synthesis via built-in Windows `System.Speech.Synthesis.SpeechSynthesizer` (env-var parameterized static PowerShell command — zero command injection) polished through FFmpeg to 48 kHz stereo PCM WAV, plus pure-Python cadence fallback and per-frame RMS speech envelope extraction.
+- **Local 2.5D Multi-Plane Animation Production Engine (`lab/engine/cinema_assembler.py`):**
+  - Synthesizes 3-plane parallax shots (1.28× atmospheric environment backdrop, feathered RGBA/matte protagonist hero plate with breathing & voice-synced illumination pulse, foreground parallax particles/rain/fireflies), optional 12 fps `On-Twos` cel cadence, cinema letterbox, timed dialogue subtitles, direct RGB24 streaming into FFmpeg, multi-track sidechain-ducked score/synth mastering, `ffprobe` verification, and per-shot PNG keyframes.
+- **Hardened Story REST API & Tests:** Added `GET /api/story/catalog`, `GET /api/story/ir/download`, `POST /api/story/compile`, `POST /api/story/render`, and `POST /api/story/read-script` with full CSRF + path-allowlist enforcement and expanded `lab/test_studio_api.py`.
+
+---
+
 ## [0.6.0] - 2026-12-25
 
 ### Added

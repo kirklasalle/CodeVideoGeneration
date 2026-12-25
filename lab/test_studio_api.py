@@ -58,6 +58,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="cvg_studio_test_") as tmp_root:
         root = Path(tmp_root)
         out_dir = root / "output"
+        proj_dir = root / "projects"
         up_dir = root / "uploads"
         kf_dir = out_dir / "_studio_keyframes"
         outside_file = root / "outside_secret.txt"
@@ -67,6 +68,7 @@ def main() -> None:
             "127.0.0.1",
             0,
             output_dir=out_dir,
+            projects_dir=proj_dir,
             upload_dir=up_dir,
             keyframes_dir=kf_dir,
         )
@@ -95,7 +97,12 @@ def main() -> None:
             # 2. Health & VLM probe
             code, raw, _ = _req("GET", f"{base}/api/health")
             health = json.loads(raw)
-            assert code == 200 and health["studio_version"] == "0.6.0" and health["rust_ready"]
+            assert code == 200 and health["studio_version"] == "0.8.5" and health["rust_ready"]
+            assert "projects_count" in health and health["projects_count"] == 0
+            assert health["default_compute_backend"] == "local"
+            assert health["pil_available"] is True
+            assert len(health["profiles"]) == 3
+            assert "local_voice" in health
             assert "ffmpeg" in health and health["ffmpeg"]["available"] is True
             code, raw, _ = _req("GET", f"{base}/api/vlm/probe")
             probe = json.loads(raw)
@@ -343,6 +350,418 @@ def main() -> None:
                     json_hdrs,
                 )
             print("[PASS] Security regression suite (CSRF, Origin, Host, 415, 413, RCE, LFI, SSRF)")
+
+            # 10. v0.7.0 Story Catalog & Default Local 2.5D Option
+            code, raw, _ = _req("GET", f"{base}/api/story/catalog")
+            cat = json.loads(raw)
+            assert code == 200
+            assert cat["default_compute_backend"] == "local"
+            assert cat["default_animation_style"] == "parallax_25d"
+            assert cat["default_image_style"] == "don_bluth_cel"
+            assert len(cat["profiles"]) == 3
+            assert len(cat["image_styles_2d"]) == 6
+            assert len(cat["animation_styles_2d"]) == 4
+            assert cat["demo_story"]["protagonist_name"] == "Sir Mouse-A-Lot"
+            print("[PASS] Story catalog (3 profiles, 6 image styles, 4 anim styles, Local 2.5D default)")
+
+            # 11. Profile 2 (2D Animation) End-to-End Local 2.5D Render w/ Protagonist PNG + Score WAV + Voice
+            from PIL import Image, ImageDraw
+            prot_buf = io.BytesIO()
+            prot_img = Image.new("RGBA", (240, 280), (0, 0, 0, 0))
+            pd = ImageDraw.Draw(prot_img)
+            pd.ellipse([30, 20, 210, 200], fill=(180, 145, 110, 255), outline=(245, 210, 140, 255), width=6)
+            pd.rectangle([60, 170, 180, 265], fill=(155, 35, 35, 255))
+            prot_img.save(prot_buf, format="PNG")
+            _, raw_prot, _ = _req(
+                "POST",
+                f"{base}/api/artifacts/upload",
+                prot_buf.getvalue(),
+                {
+                    "X-Filename": "sir_mouse_prot.png",
+                    "Content-Type": "application/octet-stream",
+                    "X-CSRF-Token": csrf_token,
+                },
+            )
+            prot_up = json.loads(raw_prot)
+
+            score_bytes = _make_sine_wav_bytes(freq_hz=261.63, duration_s=1.5, sample_rate=48000)
+            _, raw_score, _ = _req(
+                "POST",
+                f"{base}/api/artifacts/upload",
+                score_bytes,
+                {
+                    "X-Filename": "score_theme.wav",
+                    "Content-Type": "application/octet-stream",
+                    "X-CSRF-Token": csrf_token,
+                },
+            )
+            score_up = json.loads(raw_score)
+
+            story_payload = {
+                "profile": "animation_2d",
+                "title": "Sir Mouse-A-Lot 2.5D Test",
+                "width": 320,
+                "height": 180,
+                "fps": 24,
+                "subtitles": True,
+                "output_format": "mp4_h264",
+                "output_name": "mouse_25d_test.mp4",
+                "image_style": "don_bluth_cel",
+                "animation_style": "parallax_25d",
+                "protagonist": {
+                    "name": "Sir Mouse-A-Lot",
+                    "species_type": "anthropomorphic",
+                    "voice_preset": "hero_baritone",
+                    "image_path": prot_up["path"],
+                },
+                "score_audio_path": score_up["path"],
+                "story_text": "EXT. ANCIENT MOSSY BRIDGE - GOLDEN HOUR\nSunlight pierces the oak canopy above a misty stone bridge.",
+                "dialogue_text": 'SIR MOUSE-A-LOT: "Hold fast, friends — dawn is ours!"',
+            }
+            code, raw, _ = _req(
+                "POST",
+                f"{base}/api/story/compile",
+                json.dumps(story_payload).encode("utf-8"),
+                json_hdrs,
+            )
+            s_comp = json.loads(raw)
+            assert code == 200
+            sir = s_comp["story_ir"]
+            assert sir["compute_backend"] == "local"
+            assert sir["effective_animation_style"] == "parallax_25d"
+            assert len(sir["shots"]) >= 2
+            assert sir["shots"][-1]["lipsync_route"] == "joint_audio_video"
+
+            # Profile 3 human routing check
+            human_payload = dict(story_payload, profile="video_production", protagonist={"name": "Alex", "species_type": "human", "voice_preset": "bright_adventurer"})
+            _, raw_h, _ = _req("POST", f"{base}/api/story/compile", json.dumps(human_payload).encode("utf-8"), json_hdrs)
+            h_ir = json.loads(raw_h)["story_ir"]
+            assert h_ir["shots"][-1]["lipsync_route"] == "human_driver"
+            assert h_ir["effective_backend"] == "local"
+
+            # Render Profile 2 voiced Local 2.5D MP4 end-to-end
+            code, raw, _ = _req(
+                "POST",
+                f"{base}/api/story/render",
+                json.dumps(story_payload).encode("utf-8"),
+                json_hdrs,
+            )
+            assert code == 202
+            s_job_id = json.loads(raw)["job_id"]
+            s_final = None
+            for _ in range(180):
+                _, raw_st, _ = _req("GET", f"{base}/api/render/status?job_id={s_job_id}")
+                st = json.loads(raw_st)
+                if st["status"] in ("completed", "error"):
+                    s_final = st
+                    break
+                time.sleep(0.25)
+            assert s_final is not None and s_final["status"] == "completed", f"Story render failed: {s_final}"
+            assert s_final["media_url"] == "/media/mouse_25d_test.mp4"
+            assert s_final["av_sync_ms"] < 150.0
+            assert len(s_final["keyframes"]) >= 2
+            mcode, mbytes, _ = _req("GET", f"{base}{s_final['media_url']}")
+            assert mcode == 200 and len(mbytes) > 10000
+            kcode, kbytes, _ = _req("GET", f"{base}{s_final['keyframes'][0]['url']}")
+            assert kcode == 200 and kbytes[:8] == b"\x89PNG\r\n\x1a\n"
+            dcode, dbytes, _ = _req("GET", f"{base}/api/story/ir/download")
+            assert dcode == 200 and json.loads(dbytes)["schema"] == "cvg.story_ir/v1"
+            print(
+                f"[PASS] Profile 2 Local 2.5D voiced MP4 ({s_final['file_size_mb']} MB, "
+                f"sync={s_final['av_sync_ms']} ms, voices={s_final.get('voice_engines')}, "
+                f"kfs={len(s_final['keyframes'])})"
+            )
+
+            # 12. Security regression tests for Story endpoints (CSRF + LFI)
+            for ep in ("/api/story/compile", "/api/story/render", "/api/story/read-script"):
+                _expect_http((403,), "POST", f"{base}{ep}", json.dumps({"title": "No CSRF"}).encode("utf-8"), {"Content-Type": "application/json"})
+            _expect_http(
+                (403,),
+                "POST",
+                f"{base}/api/story/compile",
+                json.dumps({"protagonist": {"image_path": str(outside_file)}}).encode("utf-8"),
+                json_hdrs,
+            )
+            _expect_http(
+                (403,),
+                "POST",
+                f"{base}/api/story/render",
+                json.dumps({"score_audio_path": str(outside_file)}).encode("utf-8"),
+                json_hdrs,
+            )
+            _expect_http(
+                (403,),
+                "POST",
+                f"{base}/api/story/read-script",
+                json.dumps({"path": str(outside_file)}).encode("utf-8"),
+                json_hdrs,
+            )
+            print("[PASS] Story endpoints security regression (CSRF, LFI)")
+
+            # 13. v0.7.1 Cross-drive EXDEV/WinError 17 atomic move & TraceLogger verification
+            import errno as _errno
+            from unittest.mock import patch as _patch
+            from engine.cinema_assembler import _atomic_move_file
+            from engine.tracing import redact_value
+
+            red = redact_value({"api_key": "sk-123", "csrf_token": "abc", "nested": {"authorization": "Bearer xyz"}, "safe": 42})
+            assert red["api_key"] == "[REDACTED]" and red["csrf_token"] == "[REDACTED]"
+            assert red["nested"]["authorization"] == "[REDACTED]" and red["safe"] == 42
+
+            fake_src = root / "src_cross.bin"
+            fake_dst = root / "dst_cross.bin"
+            fake_src.write_bytes(b"cross-drive-payload-ok")
+            orig_replace = __import__("os").replace
+            calls = {"count": 0}
+
+            def _sim_exdev(s, d):
+                calls["count"] += 1
+                if calls["count"] == 1:
+                    raise OSError(_errno.EXDEV, "Invalid cross-device link")
+                return orig_replace(s, d)
+
+            with _patch("engine.cinema_assembler.os.replace", side_effect=_sim_exdev):
+                mode = _atomic_move_file(fake_src, fake_dst)
+            assert mode == "copy_replace" and fake_dst.read_bytes() == b"cross-drive-payload-ok" and not fake_src.exists()
+
+            # Trace API checks on the real completed Story job
+            code, raw, _ = _req("GET", f"{base}/api/logs/recent?limit=150&job_id={s_job_id}")
+            tr_data = json.loads(raw)
+            ev_names = {e["event"] for e in tr_data["events"]}
+            assert code == 200 and len(tr_data["events"]) >= 5
+            assert "story.encode_frames.end" in ev_names and "story.atomic_move.end" in ev_names
+            assert any(e.get("duration_ms") is not None for e in tr_data["events"])
+
+            code, dl_bytes, _ = _req("GET", f"{base}/api/logs/download?job_id={s_job_id}")
+            assert code == 200 and b"story.atomic_move.end" in dl_bytes
+
+            # Path traversal rejected on logs endpoints
+            _expect_http((400, 403, 404), "GET", f"{base}/api/logs/download?job_id=../../outside_secret")
+            _expect_http((400, 403, 404), "GET", f"{base}/api/logs/recent?job_id=../../outside_secret")
+            # 14. v0.8.0 Project Management lifecycle, asset promotion, render history & security
+            import zipfile as _zipfile
+
+            code, raw, _ = _req(
+                "POST",
+                f"{base}/api/projects",
+                json.dumps({"name": "Sir Mouse Ep 1", "template": "sir_mouse_2d", "tags": ["hero", "2d"]}).encode("utf-8"),
+                json_hdrs,
+            )
+            assert code == 201
+            prj = json.loads(raw)["project"]
+            pid = prj["id"]
+            assert prj["profile"] == "animation_2d" and prj["status"] == "draft" and prj["revision"] == 1
+
+            # List & search & filter
+            code, raw, _ = _req("GET", f"{base}/api/projects?q=mouse&profile=animation_2d")
+            listed = json.loads(raw)
+            assert code == 200 and len(listed["projects"]) == 1 and listed["projects"][0]["id"] == pid
+
+            # Save project with uploaded temp portrait + score -> verify durable promotion into projects_dir/<id>/assets/
+            save_body = {
+                "story_state": {
+                    **story_payload,
+                    "protagonist": {
+                        "name": "Sir Mouse-A-Lot",
+                        "species_type": "anthropomorphic",
+                        "voice_preset": "hero_baritone",
+                        "image_path": prot_up["path"],
+                    },
+                    "score_audio_path": score_up["path"],
+                },
+                "pinned": True,
+                "notes": "Keep the bridge golden and atmospheric.",
+            }
+            code, raw, _ = _req("POST", f"{base}/api/projects/{pid}/save", json.dumps(save_body).encode("utf-8"), json_hdrs)
+            saved_p = json.loads(raw)["project"]
+            assert code == 200 and saved_p["revision"] == 2 and saved_p["pinned"] is True
+            promoted_img = Path(saved_p["story_state"]["protagonist"]["image_path"])
+            assert promoted_img.resolve().is_relative_to((proj_dir / pid / "assets").resolve())
+            assert promoted_img.exists()
+            img_asset_url = saved_p["asset_urls"]["protagonist_image"]
+            acode, abytes, _ = _req("GET", f"{base}{img_asset_url}")
+            assert acode == 200 and abytes[:8] == b"\x89PNG\r\n\x1a\n"
+
+            # Render linked to project_id -> auto-records render history & marks rendered
+            linked_story = dict(story_payload, project_id=pid, output_name="proj_linked.mp4")
+            code, raw, _ = _req("POST", f"{base}/api/story/render", json.dumps(linked_story).encode("utf-8"), json_hdrs)
+            assert code == 202
+            p_job_id = json.loads(raw)["job_id"]
+            p_final = None
+            for _ in range(180):
+                _, raw_st, _ = _req("GET", f"{base}/api/render/status?job_id={p_job_id}")
+                st = json.loads(raw_st)
+                if st["status"] in ("completed", "error"):
+                    p_final = st
+                    break
+                time.sleep(0.25)
+            assert p_final is not None and p_final["status"] == "completed"
+            _, raw_gp, _ = _req("GET", f"{base}/api/projects/{pid}")
+            loaded_p = json.loads(raw_gp)["project"]
+            assert loaded_p["status"] == "rendered"
+            assert len(loaded_p["render_history"]) == 1
+            assert loaded_p["render_history"][0]["job_id"] == p_job_id
+
+            # Duplicate & Export ZIP
+            code, raw, _ = _req("POST", f"{base}/api/projects/{pid}/duplicate", json.dumps({"name": "Sir Mouse Ep 1 Copy"}).encode("utf-8"), json_hdrs)
+            assert code == 201
+            dup_p = json.loads(raw)["project"]
+            dup_id = dup_p["id"]
+            assert dup_id != pid and Path(dup_p["story_state"]["protagonist"]["image_path"]).resolve().is_relative_to((proj_dir / dup_id / "assets").resolve())
+
+            code, zbytes, zhdrs = _req("GET", f"{base}/api/projects/{pid}/export")
+            assert code == 200 and "application/zip" in (zhdrs.get("Content-Type") or "")
+            with _zipfile.ZipFile(io.BytesIO(zbytes), "r") as zf:
+                names = zf.namelist()
+                assert "project.json" in names and any(n.startswith("assets/") for n in names)
+
+            # Delete duplicate -> 404 on subsequent GET
+            code, _, _ = _req("POST", f"{base}/api/projects/{dup_id}/delete", b"{}", json_hdrs)
+            assert code == 200
+            _expect_http((404,), "GET", f"{base}/api/projects/{dup_id}")
+
+            # Security checks: CSRF, outside-root path, ID/asset traversal
+            for ep in ("/api/projects", f"/api/projects/{pid}/save", f"/api/projects/{pid}/duplicate", f"/api/projects/{pid}/delete"):
+                _expect_http((403,), "POST", f"{base}{ep}", b"{}", {"Content-Type": "application/json"})
+            _expect_http(
+                (403,),
+                "POST",
+                f"{base}/api/projects/{pid}/save",
+                json.dumps({"story_state": {"protagonist": {"image_path": str(outside_file)}}}).encode("utf-8"),
+                json_hdrs,
+            )
+            _expect_http((400, 403, 404), "GET", f"{base}/api/projects/{pid}/asset/..%2F..%2Foutside_secret.txt")
+            _expect_http((400, 403, 404), "GET", f"{base}/api/projects/..%2Fbad")
+            print("[PASS] Project Management lifecycle (create, save/promote, render history, duplicate, ZIP export, delete & security)")
+
+            # 15. v0.8.5 Colab Pro Notebook + Unified Provider Plugins + Mock GPU Worker E2E
+            import base64 as _b64
+            import subprocess as _sub
+            from http.server import BaseHTTPRequestHandler as _BH, ThreadingHTTPServer as _THS
+            from engine.ffmpeg_pipe import find_media_tool as _fmt
+
+            nb_path = SCRIPT_DIR / "colab" / "cvg_gpu_worker.ipynb"
+            nb = json.loads(nb_path.read_text(encoding="utf-8"))
+            assert nb.get("nbformat") == 4 and len(nb.get("cells") or []) >= 4
+
+            # Generate a tiny valid 0.5s MP4 & PNG in memory for mock GPU worker
+            ff_bin = _fmt("ffmpeg")
+            assert ff_bin is not None
+            mock_mp4_path = root / "mock_shot.mp4"
+            _sub.run(
+                [
+                    str(ff_bin), "-y", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "color=c=#1e3a5f:s=320x180:d=0.6:r=24",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(mock_mp4_path),
+                ],
+                check=True,
+            )
+            mock_mp4_b64 = _b64.b64encode(mock_mp4_path.read_bytes()).decode("ascii")
+            mock_png_b64 = _b64.b64encode(prot_buf.getvalue()).decode("ascii")
+            mock_wav_b64 = _b64.b64encode(_make_sine_wav_bytes(freq_hz=330.0, duration_s=0.6, sample_rate=48000)).decode("ascii")
+            MOCK_TOKEN = "cvg_test_secret_token_9876"
+
+            class _MockWorkerHandler(_BH):
+                def log_message(self, fmt, *args):
+                    return
+                def _auth_ok(self):
+                    return (self.headers.get("Authorization") or "") == f"Bearer {MOCK_TOKEN}"
+                def _send(self, code, obj):
+                    raw_b = json.dumps(obj).encode("utf-8")
+                    self.send_response(code)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw_b)))
+                    self.end_headers()
+                    self.wfile.write(raw_b)
+                def do_GET(self):
+                    if not self._auth_ok():
+                        self._send(401, {"detail": "unauthorized"})
+                        return
+                    if self.path == "/v1/health":
+                        self._send(200, {"ok": True, "gpu_name": "NVIDIA L4 Mock", "vram_total_gb": 24.0, "vram_free_gb": 22.5, "capabilities": ["tts", "image", "video", "lipsync"]})
+                        return
+                    self._send(404, {})
+                def do_POST(self):
+                    if not self._auth_ok():
+                        self._send(401, {"detail": "unauthorized"})
+                        return
+                    ln = int(self.headers.get("Content-Length") or "0")
+                    if ln:
+                        self.rfile.read(ln)
+                    if self.path == "/v1/tts":
+                        self._send(200, {"wav_b64": mock_wav_b64, "duration_s": 0.6, "engine": "mock_chatterbox"})
+                        return
+                    if self.path == "/v1/image":
+                        self._send(200, {"image_b64": mock_png_b64, "engine": "mock_flux"})
+                        return
+                    if self.path == "/v1/video":
+                        self._send(200, {"video_b64": mock_mp4_b64, "engine": "mock_ltx", "has_audio": False})
+                        return
+                    if self.path == "/v1/lipsync":
+                        self._send(200, {"video_b64": mock_mp4_b64, "engine": "mock_latentsync"})
+                        return
+                    self._send(404, {})
+
+            mock_srv = _THS(("127.0.0.1", 0), _MockWorkerHandler)
+            mock_port = mock_srv.server_address[1]
+            threading.Thread(target=mock_srv.serve_forever, daemon=True).start()
+            try:
+                # Save remote provider config & verify secret masking
+                code, raw, _ = _req(
+                    "POST",
+                    f"{base}/api/providers/config",
+                    json.dumps({"backend": "remote", "worker_url": f"http://127.0.0.1:{mock_port}", "token": MOCK_TOKEN}).encode("utf-8"),
+                    json_hdrs,
+                )
+                assert code == 200
+                code, raw_ps, _ = _req("GET", f"{base}/api/providers/status")
+                assert code == 200 and MOCK_TOKEN not in raw_ps.decode("utf-8")
+                ps_obj = json.loads(raw_ps)
+                assert ps_obj["providers"]["remote"]["configured"] is True
+                assert ps_obj["providers"]["remote"]["token_hint"] == "****9876"
+
+                # Test live health check
+                code, raw_pt, _ = _req("POST", f"{base}/api/providers/test", json.dumps({"backend": "remote"}).encode("utf-8"), json_hdrs)
+                pt = json.loads(raw_pt)
+                assert code == 200 and pt["online"] is True and pt["gpu_name"] == "NVIDIA L4 Mock"
+
+                # E2E remote render via mock GPU worker
+                rem_story = dict(story_payload, compute_backend="remote", output_name="remote_mock.mp4")
+                code, raw_rr, _ = _req("POST", f"{base}/api/story/render", json.dumps(rem_story).encode("utf-8"), json_hdrs)
+                assert code == 202
+                r_job_id = json.loads(raw_rr)["job_id"]
+                r_final = None
+                for _ in range(180):
+                    _, raw_st, _ = _req("GET", f"{base}/api/render/status?job_id={r_job_id}")
+                    st = json.loads(raw_st)
+                    if st["status"] in ("completed", "error"):
+                        r_final = st
+                        break
+                    time.sleep(0.25)
+                assert r_final is not None and r_final["status"] == "completed", f"Remote render failed: {r_final}"
+                assert "mock_ltx" in str(r_final.get("codec_used") or "")
+                assert "mock_chatterbox" in (r_final.get("voice_engines") or [])
+
+                # Trace events include provider spans
+                _, raw_tr, _ = _req("GET", f"{base}/api/logs/recent?limit=150&job_id={r_job_id}")
+                ev_names = {e["event"] for e in json.loads(raw_tr)["events"]}
+                assert "provider.shot_keyframe.end" in ev_names and "provider.shot_video.end" in ev_names
+
+                # Security: CSRF + SSRF rejection on provider endpoints
+                for ep in ("/api/providers/config", "/api/providers/test"):
+                    _expect_http((403,), "POST", f"{base}{ep}", b'{"backend":"remote"}', {"Content-Type": "application/json"})
+                for bad_u in ("http://169.254.169.254/latest/", "file:///etc/passwd", "http://example.com/worker"):
+                    _expect_http(
+                        (400,),
+                        "POST",
+                        f"{base}/api/providers/config",
+                        json.dumps({"backend": "colab", "worker_url": bad_u, "token": "tok"}).encode("utf-8"),
+                        json_hdrs,
+                    )
+                print("[PASS] Phase 3 providers (Colab notebook, masked secrets, Mock L4 worker E2E, trace spans, CSRF & SSRF)")
+            finally:
+                mock_srv.shutdown()
+                mock_srv.server_close()
 
             print("ALL STUDIO API TESTS PASSED")
         finally:

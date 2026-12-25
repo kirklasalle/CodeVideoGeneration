@@ -1,9 +1,11 @@
 # Pure Software Code Video Generation vs. Video Generation LLMs
 
-**A First-Principles Deep Research Compendium, Local Web Studio & Universal Artifact-to-Video Compiler (`v0.6.0`)**  
+**A First-Principles Deep Research Compendium, Tri-Profile Project Studio & Video Compiler (`v0.8.5`)**  
 *Prepared for Kirk LaSalle · December 2026 · Proprietary License — see [LICENSE](LICENSE)*
 
-> **The Ultimate Goal:** *Pure software code can compile **any and all artifacts** it is fed—documents, source code, structured data, audio, images, 3D assets, or arbitrary binaries—into a canonical, frame-pure Scene IR and deterministically render crisp, verified, audio-visual HD video.*
+> **The Ultimate Goal:** *Code as the deterministic film director, continuity engine, and master compositor—supporting **Animated Slides** (`v0.6.0`), **2D Animation** with **Local 2.5D multi-plane production as default** (`v0.7.0`), and **True Video Production** (voiced local previz today; pluggable Colab/Remote/Cloud photorealistic I2V & cloning in Phase 3+).*
+
+> **Official Illustrated Wiki (`v0.8.5`):** Start at **[wiki/Home.md](wiki/Home.md)** for live engine animations, the 6-style 2D visual matrix, benchmark & unit-economics charts, Google Colab Pro setup, `StoryIR`/`SceneIR` specs, Project Management workflows, Trace Logging, and Security Threat Model.
 
 Modern video generation has bifurcated into two fundamentally distinct computational paradigms—and is rapidly converging on a third:
 

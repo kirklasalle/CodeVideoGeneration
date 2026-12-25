@@ -3,10 +3,10 @@
 | Metadata | Value |
 | :--- | :--- |
 | **Product Name** | CodeVideoGeneration — Deep Research Compendium & Pure-Code Video Engine |
-| **Current Version** | `v0.6.0` |
-| **Status** | Active Development (v0.1.0–v0.6.0 Shipped) |
+| **Current Version** | `v0.8.5` |
+| **Status** | Active Development (v0.1.0–v0.8.5 Shipped) |
 | **Author / Owner** | Kirk LaSalle |
-| **Last Updated** | 2026-12-24 |
+| **Last Updated** | 2026-12-25 |
 | **Repository Root** | `d:\Projects\CodeVideoGeneration` |
 
 ---
