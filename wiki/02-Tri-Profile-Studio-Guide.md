@@ -6,11 +6,11 @@
 
 ---
 
-## Real Studio Screenshot
+## Studio Review & QA Showcase
 
-![CodeVideo Studio Interface Screenshot](../docs/screencapture/cvg_01.png)
+![CodeVideo Studio v0.9.0 Review Showcase](../docs/assets/gui_studio_review_showcase.png)
 
-*CodeVideo Studio running locally at `http://127.0.0.1:8765`, showing the Keyframe Filmstrip, Local 4 GB VLM Visual Critic, Inline Video Preview, and Right Keyframe Inspector with live GPU telemetry (`GTX 1050 Ti · 4096 MiB`).*
+*CodeVideo Studio (`v0.9.0`) showing the Shot Keyframe Filmstrip, Inline Voiced MP4 Preview with timed subtitles, 12px draggable center splitter, and Right Keyframe Inspector.*
 
 ---
 
@@ -18,7 +18,7 @@
 
 | Feature | Profile 1: `Animated Slides` | Profile 2: `2D Animation` | Profile 3: `True Video Production` |
 | :--- | :--- | :--- | :--- |
-| **Best For** | Tech decks, code reviews, CSV/JSON metrics, docs, WAV visualizers | Stylized storytelling, fantasy/kids shorts (e.g., *Sir Mouse-A-Lot*), illustrated explainers | Real-world cinema from 1 protagonist image + story/action + dialogue |
+| **Best For** | Tech decks, code reviews, CSV/JSON metrics, docs, WAV visualizers | Stylized storytelling, fantasy/adventure shorts, illustrated explainers | Real-world cinema from 1 protagonist image + story/action + dialogue |
 | **Primary Engine** | Zero-crate Rust HD (`ir_scene.rs`) + FFmpeg pipe | Local 2.5D Multi-Plane (`cinema_assembler.py`) or Remote I2V | Local Voiced 2.5D Previz (default) or Colab/Veo/fal.ai Photorealistic I2V |
 | **IR Schema** | `cvg.scene_ir` (`v0.6.0`) | `cvg.story_ir/v1` | `cvg.story_ir/v1` |
 | **Audio Pipeline** | Procedural Cmaj9 synth + `wav.rs` mix/passthrough | Audio-first TTS (`local_sapi` / cloning) + sidechain-ducked score | Audio-first TTS / Joint Audio-Video DiT + sidechain-ducked score |
@@ -44,7 +44,7 @@ Turn any file—or entire folder—into a crisp, deterministic, multi-act HD pre
 
 ## Profile 2 — 2D Animation (`animation_2d` · Local 2.5D Default)
 
-Built specifically for stylized character storytelling—from *Sir Mouse-A-Lot* adventures to botanical watercolor shorts—with **Local 2.5D Animation running completely offline by default**.
+Built specifically for stylized character storytelling—from golden-hour adventures to botanical watercolor shorts—with **Local 2.5D Animation running completely offline by default**.
 
 ### Live 6-Style 2D Visual Matrix
 
@@ -84,7 +84,7 @@ Designed around the single-protagonist cinema workflow: **1 Reference Image + Wr
 
 ## Dual-Route Lip-Sync Architecture
 
-Traditional 68-landmark human face lip-syncers break badly on animal muzzles, whiskers, and stylized creatures (like *Sir Mouse-A-Lot*). CVG solves this deterministically inside `story_ir.resolve_lipsync_route(species_type, lipsync_mode)`:
+Traditional 68-landmark human face lip-syncers break badly on animal muzzles, whiskers, and stylized creatures. CVG solves this deterministically inside `story_ir.resolve_lipsync_route(species_type, lipsync_mode)`:
 
 ```mermaid
 flowchart LR

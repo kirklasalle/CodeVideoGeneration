@@ -72,9 +72,9 @@ cmd /c start_cvg.bat --preflight
 4. Step 2: leave `MP4 — H.264` selected and click **`Next: Compile & Render →`**.
 5. Click **`Compile & Render Video`**. The zero-crate Rust engine renders, verifies `0.0000 ms` A/V sync, extracts keyframes, and loads inline playback in Step 4.
 
-### Film 2 — *Sir Mouse-A-Lot* (Profile 2, Local 2.5D Default)
+### Film 2 — *Lantern Valley Crossing* (Profile 2, Local 2.5D Default)
 1. Click the top profile tab **`2D Animation (Local 2.5D)`**.
-2. Click **`Load Sir Mouse-A-Lot Demo`** (pre-fills title, anthropomorphic character, heroic voice, golden-hour bridge action, and 2 spoken lines).
+2. Click **`Load Demo Story`** (pre-fills title, lead character *Aria*, bright adventurer voice, golden-hour bridge action, and 2 spoken lines).
 3. *(Optional)* Upload any PNG/JPG protagonist portrait—transparent RGBA cutouts get directional rim lighting, and opaque portraits get soft feathered cinema mattes automatically.
 4. Step 2: keep **Compute Backend** on **`Local PC — 2.5D Production & Local Voice (Default)`**, pick any of the **6 Image Styles** (default: *Classic Cel / Don Bluth*) and **4 Animation Styles** (default: *2.5D Camera & Depth Parallax*, or try *Classic On-Twos Cel 12 fps*).
 5. Step 3: click **`Compile & Render Video`**. CVG synthesizes real spoken audio **first**, locks shot durations to speech length, streams 3-plane parallax frames directly to FFmpeg, masters sidechain-ducked background music, verifies via `ffprobe`, and opens inline MP4 playback with sound!

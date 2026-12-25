@@ -1,6 +1,6 @@
 ![CodeVideoGeneration v0.8.5 Official Wiki](assets/hero_banner.png)
 
-> **Welcome to the Official CodeVideoGeneration Wiki (`v0.8.5`).**  
+> **Welcome to the Official CodeVideoGeneration Wiki (`v0.9.0`).**  
 > CodeVideoGeneration (CVG) is a **neuro-symbolic, tri-profile video production studio and deterministic pure-code rendering platform** designed to compile artifacts, stories, protagonist reference images, and dialogue into synchronized HD video—starting **100% locally for free** and scaling seamlessly to **Google Colab Pro (`L4`/`A100`)**, **self-hosted GPU workers**, and **frontier Cloud APIs**.
 
 ---

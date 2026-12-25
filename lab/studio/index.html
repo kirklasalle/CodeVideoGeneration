@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CodeVideo Studio v0.8 — Tri-Profile Project Studio</title>
+  <title>CodeVideo Studio v0.9 — Tri-Profile Project Studio</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -19,7 +19,7 @@
       </div>
       <div class="brand-text">
         <span class="brand-title">CodeVideo Studio</span>
-        <span class="brand-sub">v0.8.5 · Project Studio</span>
+        <span class="brand-sub">v0.9 · Project Studio</span>
       </div>
     </div>
 
@@ -133,7 +133,7 @@
                 <h2>Protagonist &amp; Voice</h2>
                 <p class="muted small">Reference portrait anchors all shots; voice preset drives audio-first timing.</p>
               </div>
-              <button type="button" id="btn-load-demo-story" class="btn btn-secondary btn-sm">Load Sir Mouse-A-Lot Demo</button>
+              <button type="button" id="btn-load-demo-story" class="btn btn-secondary btn-sm">Load Demo Story</button>
             </div>
 
             <div class="protagonist-layout">
@@ -148,13 +148,13 @@
               <div class="form-grid">
                 <div>
                   <label for="story-prot-name" class="field-label">Protagonist Name</label>
-                  <input id="story-prot-name" type="text" class="input" value="Sir Mouse-A-Lot">
+                  <input id="story-prot-name" type="text" class="input" value="Aria">
                 </div>
                 <div>
                   <label for="story-species" class="field-label">Character Type (Lip-Sync Routing)</label>
                   <select id="story-species" class="input">
-                    <option value="human">Realistic Human</option>
-                    <option value="anthropomorphic" selected>Anthropomorphic Character</option>
+                    <option value="human" selected>Realistic Human</option>
+                    <option value="anthropomorphic">Anthropomorphic Character</option>
                     <option value="animal">Animal / Creature</option>
                   </select>
                 </div>
@@ -191,13 +191,13 @@
 
             <div class="field-group">
               <label for="story-dialogue" class="field-label">Spoken Dialogue (one line per beat, optional)</label>
-              <textarea id="story-dialogue" class="input textarea-md" rows="3" placeholder='e.g. SIR MOUSE-A-LOT: "Hold fast — the bridge opens before nightfall!"'></textarea>
+              <textarea id="story-dialogue" class="input textarea-md" rows="3" placeholder='e.g. ARIA: "Keep the lantern steady — the crossing opens at dusk."'></textarea>
             </div>
 
             <div class="field-group inline-score-row">
               <div>
                 <label for="story-title" class="field-label">Film Title</label>
-                <input id="story-title" type="text" class="input" value="The Adventures of Sir Mouse-A-Lot">
+                <input id="story-title" type="text" class="input" value="Lantern Valley Crossing">
               </div>
               <div>
                 <label class="field-label" for="story-score-file">Background Music Score (.wav, optional)</label>
@@ -620,14 +620,33 @@
       <button type="button" id="btn-close-projects" class="btn btn-ghost btn-sm" aria-label="Close Project Hub">✕ Close</button>
     </header>
 
+    <div class="drawer-folder-dropzone" id="proj-folder-dropzone" role="region" aria-label="Drop a project folder to import and sort intelligently">
+      <div class="folder-dz-icon" aria-hidden="true">▤</div>
+      <div class="folder-dz-copy">
+        <strong>Drop a Project Folder Here — Smart Library Auto-Sort</strong>
+        <p class="muted small">CVG recursively classifies scripts, character art, scene plates, voice clips, musical scores, CSV/JSON &amp; code—then configures the matching profile automatically.</p>
+      </div>
+      <div class="btn-row folder-dz-actions">
+        <label class="btn btn-primary btn-sm" for="proj-folder-input">Choose Folder</label>
+        <input id="proj-folder-input" type="file" webkitdirectory multiple hidden>
+      </div>
+      <div class="inline-form folder-path-row">
+        <input id="proj-local-folder-input" type="text" class="input" placeholder="Or import allowlisted local folder path (e.g. lab\sample_artifacts)">
+        <button type="button" id="btn-import-local-folder" class="btn btn-secondary btn-sm">Import Folder</button>
+      </div>
+      <div id="proj-folder-status" class="muted small" aria-live="polite"></div>
+    </div>
+
     <div class="drawer-create-card">
       <div class="drawer-create-row">
-        <input id="proj-new-name" type="text" class="input" placeholder="New project name (e.g. Sir Mouse-A-Lot Ep. 1)">
+        <input id="proj-new-name" type="text" class="input" placeholder="New project name (e.g. Autumn Valley Ep. 1)">
         <select id="proj-new-template" class="input" aria-label="Project template">
-          <option value="sir_mouse_2d" selected>Sir Mouse-A-Lot (2D Animation)</option>
-          <option value="cinema_hero">Cinema Short (True Video)</option>
-          <option value="slides_showcase">Artifact Deck (Animated Slides)</option>
-          <option value="blank">Blank Project</option>
+          <option value="animated_adventure_2d" selected>Lantern Valley (2D Local 2.5D)</option>
+          <option value="watercolor_fable_2d">Botanical Fable (Watercolor On-Twos)</option>
+          <option value="cinema_short">Coastal Crossing (True Video)</option>
+          <option value="documentary_nature">Wild Horizon Mini-Doc (Documentary)</option>
+          <option value="slides_showcase">Technical &amp; Data Deck (Slides)</option>
+          <option value="blank">Blank Multi-Profile Workspace</option>
         </select>
         <button type="button" id="btn-create-project" class="btn btn-primary">Create</button>
       </div>

@@ -845,23 +845,23 @@ def compile_story_to_ir(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def build_demo_story_payload() -> Dict[str, Any]:
-    """Built-in 1-click Sir Mouse-A-Lot demo story for Profiles 2 & 3."""
+    """Built-in 1-click generic demo story for Profiles 2 & 3 (Lantern Valley Crossing)."""
     return {
-        "title": "The Adventures of Sir Mouse-A-Lot",
-        "protagonist_name": "Sir Mouse-A-Lot",
-        "species_type": "anthropomorphic",
-        "voice_preset": "hero_baritone",
+        "title": "Lantern Valley Crossing",
+        "protagonist_name": "Aria",
+        "species_type": "human",
+        "voice_preset": "bright_adventurer",
         "image_style": "don_bluth_cel",
         "animation_style": "parallax_25d",
         "cinema_look": "golden_hour",
         "story_text": (
-            "EXT. ANCIENT MOSSY BRIDGE - GOLDEN HOUR\n"
-            "Golden sunlight filters through towering oak trees above a stone bridge swirling with mist. "
-            "Sir Mouse-A-Lot adjusts his tiny silver armor and grips his needle-blade, watching the shadow ahead.\n"
-            "Wind ripples across his crimson cape as fireflies rise from the forest floor."
+            "EXT. LANTERN VALLEY BRIDGE - GOLDEN HOUR\n"
+            "Golden sunlight filters through ancient cedar trees above a stone bridge swirling with evening mist. "
+            "Aria raises a brass lantern as warm light ripples across the canyon path ahead.\n"
+            "Fireflies drift upward from the fern-lined valley floor while wind moves across her cloak."
         ),
         "dialogue_text": (
-            'SIR MOUSE-A-LOT: "Even the smallest blade can defend the brightest dawn."\n'
-            'SIR MOUSE-A-LOT: "Hold fast, friends — the bridge opens before nightfall!"'
+            'ARIA: "Keep the lantern steady — the crossing opens at dusk."\n'
+            'ARIA: "Stay close, and follow the light through the mist!"'
         ),
     }

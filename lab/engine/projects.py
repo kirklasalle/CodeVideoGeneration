@@ -1,8 +1,10 @@
-"""Durable Project Management engine for CodeVideo Studio (`v0.8.0`).
+"""Durable Project Management & Smart Folder Library engine for CodeVideo Studio (`v0.9.0`).
 
 Stores each project as a self-contained folder under `<projects_dir>/<project_id>/`:
   - `project.json` (`cvg.project/v1`, atomic write via temp + `os.replace`)
   - `assets/` (durable promoted copies of uploaded images, WAVs, scripts, and artifacts)
+  - Intelligent folder classification via `folder_classifier.py` (scripts, characters,
+    scenes, voice/score audio, data/code) informing Studio profile, cast & settings.
 
 Zero external dependencies (Python 3 stdlib only). Strict path confinement prevents
 traversal outside `projects_dir` or unauthorized asset extensions.
@@ -23,6 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from .folder_classifier import classify_files, infer_project_config
 from .story_ir import build_demo_story_payload
 from .tracing import TraceLogger
 
@@ -38,45 +41,68 @@ _ALLOWED_ASSET_EXTS = frozenset(
         ".jpeg",
         ".webp",
         ".gif",
+        ".bmp",
         ".wav",
         ".mp3",
+        ".flac",
+        ".ogg",
+        ".m4a",
         ".txt",
         ".md",
+        ".rst",
+        ".fountain",
         ".json",
         ".csv",
         ".tsv",
+        ".yaml",
+        ".yml",
+        ".xml",
         ".py",
         ".rs",
+        ".js",
+        ".ts",
         ".bin",
     }
 )
-_IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif"})
+_IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"})
 MAX_RENDER_HISTORY = 25
 
 PROJECT_TEMPLATES: List[Dict[str, Any]] = [
     {
-        "id": "blank",
-        "label": "Blank Project",
+        "id": "animated_adventure_2d",
+        "label": "Lantern Valley Adventure (2D Local 2.5D)",
         "profile": "animation_2d",
-        "description": "Start fresh with your chosen profile and settings.",
+        "description": "Classic Cel / Local 2.5D parallax story starter with voiced dialogue.",
     },
     {
-        "id": "sir_mouse_2d",
-        "label": "Sir Mouse-A-Lot (2D Animation)",
+        "id": "watercolor_fable_2d",
+        "label": "Botanical Fable (Watercolor On-Twos)",
         "profile": "animation_2d",
-        "description": "Pre-loaded Local 2.5D classic cel adventure with heroic dialogue.",
+        "description": "Soft botanical watercolor palette with stepped 12 fps hand-drawn cadence.",
     },
     {
-        "id": "cinema_hero",
-        "label": "Cinema Short (True Video)",
+        "id": "cinema_short",
+        "label": "Coastal Crossing (True Video Production)",
         "profile": "video_production",
         "description": "Golden Hour widescreen story starter using Local 2.5D Previz default.",
     },
     {
+        "id": "documentary_nature",
+        "label": "Wild Horizon Mini-Doc (Documentary)",
+        "profile": "video_production",
+        "description": "Clean documentary naturalism look for narrated nature & science shorts.",
+    },
+    {
         "id": "slides_showcase",
-        "label": "Artifact Deck (Animated Slides)",
+        "label": "Technical & Data Deck (Animated Slides)",
         "profile": "slides",
-        "description": "Pure-code deterministic HD slide deck ready for artifacts.",
+        "description": "Pure-code deterministic HD presentation deck ready for any artifacts.",
+    },
+    {
+        "id": "blank",
+        "label": "Blank Multi-Profile Workspace",
+        "profile": "animation_2d",
+        "description": "Start empty — ideal before dragging and dropping your project folder.",
     },
 ]
 
@@ -146,7 +172,7 @@ def _default_slides_state() -> Dict[str, Any]:
 
 
 def _default_story_state(template_id: str = "blank") -> Dict[str, Any]:
-    if template_id == "sir_mouse_2d":
+    if template_id == "animated_adventure_2d":
         demo = build_demo_story_payload()
         return {
             "title": demo["title"],
@@ -156,7 +182,7 @@ def _default_story_state(template_id: str = "blank") -> Dict[str, Any]:
             "fps": 24,
             "subtitles": True,
             "output_format": "mp4_h264",
-            "output_name": "sir_mouse_a_lot.mp4",
+            "output_name": "lantern_valley.mp4",
             "image_style": "don_bluth_cel",
             "animation_style": "parallax_25d",
             "cinema_look": "golden_hour",
@@ -172,16 +198,45 @@ def _default_story_state(template_id: str = "blank") -> Dict[str, Any]:
             "story_text": demo["story_text"],
             "dialogue_text": demo["dialogue_text"],
         }
-    if template_id == "cinema_hero":
+    if template_id == "watercolor_fable_2d":
         return {
-            "title": "Untitled Cinema Short",
+            "title": "Botanical Fable",
             "compute_backend": "local",
             "width": 640,
             "height": 360,
             "fps": 24,
             "subtitles": True,
             "output_format": "mp4_h264",
-            "output_name": "cinema_short.mp4",
+            "output_name": "botanical_fable.mp4",
+            "image_style": "ghibli_watercolor",
+            "animation_style": "on_twos_cel",
+            "cinema_look": "golden_hour",
+            "lipsync_mode": "auto",
+            "protagonist": {
+                "name": "Rowan",
+                "species_type": "human",
+                "voice_preset": "gentle_companion",
+                "image_path": "",
+                "voice_sample_path": "",
+            },
+            "score_audio_path": "",
+            "story_text": (
+                "EXT. SUNLIT BOTANICAL MEADOW - MORNING\n"
+                "Soft morning light filters through painted wildflowers and swaying grass. "
+                "Rowan pauses beside a mossy brook as butterflies rise across the breeze."
+            ),
+            "dialogue_text": 'ROWAN: "Every quiet season leaves a story worth remembering."',
+        }
+    if template_id == "cinema_short":
+        return {
+            "title": "Coastal Crossing",
+            "compute_backend": "local",
+            "width": 640,
+            "height": 360,
+            "fps": 24,
+            "subtitles": True,
+            "output_format": "mp4_h264",
+            "output_name": "coastal_crossing.mp4",
             "image_style": "don_bluth_cel",
             "animation_style": "parallax_25d",
             "cinema_look": "golden_hour",
@@ -200,6 +255,34 @@ def _default_story_state(template_id: str = "blank") -> Dict[str, Any]:
                 "Our protagonist pauses at the edge, looking out toward the horizon."
             ),
             "dialogue_text": 'LEAD PROTAGONIST: "Everything changes once we take the first step."',
+        }
+    if template_id == "documentary_nature":
+        return {
+            "title": "Wild Horizon Mini-Doc",
+            "compute_backend": "local",
+            "width": 640,
+            "height": 360,
+            "fps": 24,
+            "subtitles": True,
+            "output_format": "mp4_h264",
+            "output_name": "wild_horizon.mp4",
+            "image_style": "storybook_gouache",
+            "animation_style": "parallax_25d",
+            "cinema_look": "documentary_real",
+            "lipsync_mode": "auto",
+            "protagonist": {
+                "name": "Narrator",
+                "species_type": "human",
+                "voice_preset": "classic_narrator",
+                "image_path": "",
+                "voice_sample_path": "",
+            },
+            "score_audio_path": "",
+            "story_text": (
+                "EXT. HIGHLAND RIDGE - DAWN\n"
+                "Mist drifts slowly between cedar peaks as the valley awakens beneath clear dawn light."
+            ),
+            "dialogue_text": 'NARRATOR: "Before sunrise reaches the floor of the valley, the canopy already breathes."',
         }
     return {
         "title": "Untitled Project",
@@ -334,7 +417,162 @@ class ProjectManager:
         out = dict(data)
         out["thumbnail_url"] = _extract_thumbnail_url(pid, data, assets_dir)
         out["asset_urls"] = _build_asset_urls(pid, data, assets_dir)
+        manifest = []
+        for entry in data.get("assets_manifest") or []:
+            if not isinstance(entry, dict):
+                continue
+            item = dict(entry)
+            fname = Path(str(item.get("stored_name") or item.get("name") or "")).name
+            if fname and (assets_dir / fname).is_file():
+                item["url"] = f"/api/projects/{pid}/asset/{fname}"
+            manifest.append(item)
+        out["assets_manifest"] = manifest
         return out
+
+    def ingest_folder_files(
+        self,
+        project_id: str,
+        folder_name: str,
+        file_entries: Sequence[Tuple[Path, str]],
+        *,
+        apply_smart_fill: bool = True,
+    ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        """Promote folder files into durable project assets/, sort intelligently & inform CVG state."""
+        with self._lock:
+            doc = self._load_raw(project_id)
+            pdir = self._project_dir(project_id)
+            assets_dir = pdir / "assets"
+            assets_dir.mkdir(parents=True, exist_ok=True)
+
+            promoted_entries: List[Tuple[Path, str]] = []
+            for src_path, rel_path in file_entries[:64]:
+                src = Path(src_path).resolve()
+                if not src.is_file() or src.suffix.lower() not in _ALLOWED_ASSET_EXTS:
+                    continue
+                safe = _safe_asset_name(src.name, "asset.bin")
+                dest = assets_dir / safe
+                if dest.resolve() != src:
+                    # Avoid clobbering a different file sharing the same basename
+                    if dest.exists() and dest.stat().st_size != src.stat().st_size:
+                        dest = assets_dir / f"{uuid.uuid4().hex[:4]}_{safe}"
+                    shutil.copy2(src, dest)
+                promoted_entries.append((dest.resolve(), rel_path or src.name))
+
+            classified = classify_files(promoted_entries)
+            inferred = infer_project_config(folder_name, classified)
+
+            # Attach stored filename for direct asset URL serving
+            manifest_out: List[Dict[str, Any]] = []
+            for item in classified["items"]:
+                row = dict(item)
+                row["stored_name"] = Path(item["path"]).name
+                manifest_out.append(row)
+
+            doc["assets_manifest"] = manifest_out
+            doc["folder_summary"] = {
+                "folder_name": folder_name,
+                "total_files": inferred["total_files"],
+                "bucket_counts": inferred["bucket_counts"],
+                "recommended_profile": inferred["profile"],
+                "profile_reason": inferred["profile_reason"],
+            }
+
+            if apply_smart_fill:
+                doc["profile"] = inferred["profile"]
+                if doc.get("name", "").startswith(("Untitled", "Imported")):
+                    doc["name"] = inferred["name"]
+                # Merge inferred smart tags
+                doc["tags"] = _normalize_tags(list(doc.get("tags") or []) + list(inferred["tags"]))
+                story = dict(doc.get("story_state") or _default_story_state())
+                prot = dict(story.get("protagonist") or {})
+                if inferred["story_text"]:
+                    story["story_text"] = inferred["story_text"]
+                if inferred["dialogue_text"]:
+                    story["dialogue_text"] = inferred["dialogue_text"]
+                if inferred["name"] and (not story.get("title") or str(story.get("title")).startswith(("Untitled", "Imported"))):
+                    story["title"] = inferred["name"]
+                if inferred["protagonist_name"] and inferred["protagonist_name"] != "Protagonist":
+                    prot["name"] = inferred["protagonist_name"]
+                if inferred["species_type"]:
+                    prot["species_type"] = inferred["species_type"]
+                if inferred["image_style"]:
+                    story["image_style"] = inferred["image_style"]
+                if inferred["protagonist_image_path"]:
+                    prot["image_path"] = inferred["protagonist_image_path"]
+                if inferred["voice_sample_path"]:
+                    prot["voice_sample_path"] = inferred["voice_sample_path"]
+                if inferred["score_audio_path"]:
+                    story["score_audio_path"] = inferred["score_audio_path"]
+                story["protagonist"] = prot
+                doc["story_state"] = story
+
+                slides = dict(doc.get("slides_state") or _default_slides_state())
+                if inferred["slides_artifacts"]:
+                    slides["artifacts"] = inferred["slides_artifacts"]
+                if inferred["name"]:
+                    slides["title"] = inferred["name"]
+                doc["slides_state"] = slides
+
+            doc["revision"] = int(doc.get("revision") or 1) + 1
+            doc["updated_at"] = _utc_iso()
+            _atomic_write_json(pdir / "project.json", doc)
+            enriched = self._enrich(doc)
+        if self.tracer is not None:
+            self.tracer.emit(
+                "INFO",
+                "project.folder_ingested",
+                f"Ingested {inferred['total_files']} file(s) from '{folder_name}' into {project_id}",
+                meta={
+                    "project_id": project_id,
+                    "profile": inferred["profile"],
+                    "counts": inferred["bucket_counts"],
+                },
+            )
+        return enriched, inferred
+
+    def assign_asset_role(self, project_id: str, asset_name: str, role: str) -> Dict[str, Any]:
+        """Assign an existing durable project asset to protagonist, score, voice, or script."""
+        allowed_roles = frozenset({"protagonist_image", "scene_image", "music_score", "voice_sample", "screenplay"})
+        if role not in allowed_roles:
+            raise ValueError(f"Unsupported role: {role!r}")
+        with self._lock:
+            doc = self._load_raw(project_id)
+            pdir = self._project_dir(project_id)
+            target = self.resolve_asset_path(project_id, asset_name)
+
+            story = dict(doc.get("story_state") or _default_story_state())
+            prot = dict(story.get("protagonist") or {})
+            if role == "protagonist_image":
+                prot["image_path"] = str(target)
+                story["protagonist"] = prot
+            elif role == "voice_sample":
+                prot["voice_sample_path"] = str(target)
+                story["protagonist"] = prot
+            elif role == "music_score":
+                story["score_audio_path"] = str(target)
+            elif role == "screenplay":
+                story["story_text"] = target.read_text(encoding="utf-8", errors="replace")[:20000]
+            doc["story_state"] = story
+
+            # Reflect manual assignment inside assets_manifest
+            bucket_map = {
+                "protagonist_image": "characters",
+                "scene_image": "scenes",
+                "music_score": "audio",
+                "voice_sample": "audio",
+                "screenplay": "scripts",
+            }
+            for row in doc.get("assets_manifest") or []:
+                if isinstance(row, dict) and Path(str(row.get("stored_name") or row.get("name") or "")).name == target.name:
+                    row["role"] = role
+                    row["bucket"] = bucket_map[role]
+                    row["confidence"] = 1.0
+                    row["reason"] = "Manually assigned by user"
+
+            doc["revision"] = int(doc.get("revision") or 1) + 1
+            doc["updated_at"] = _utc_iso()
+            _atomic_write_json(pdir / "project.json", doc)
+            return self._enrich(doc)
 
     def _summarize(self, data: Dict[str, Any]) -> Dict[str, Any]:
         pid = str(data.get("id") or "")
@@ -363,6 +601,7 @@ class ProjectManager:
             "updated_at": str(data.get("updated_at") or ""),
             "thumbnail_url": _extract_thumbnail_url(pid, data, assets_dir),
             "render_count": len(hist),
+            "asset_count": len(data.get("assets_manifest") or []),
             "last_render": hist[0] if hist else None,
             "item_count": count,
             "protagonist_name": prot_name,
@@ -433,9 +672,11 @@ class ProjectManager:
             profile = tmpl_profile
 
         default_name = {
-            "sir_mouse_2d": "The Adventures of Sir Mouse-A-Lot",
-            "cinema_hero": "Untitled Cinema Short",
-            "slides_showcase": "Artifact Showcase Deck",
+            "animated_adventure_2d": "Lantern Valley Crossing",
+            "watercolor_fable_2d": "Botanical Fable",
+            "cinema_short": "Coastal Crossing",
+            "documentary_nature": "Wild Horizon Mini-Doc",
+            "slides_showcase": "Technical & Data Deck",
         }.get(template_id, "Untitled Project")
         name = re.sub(r"\s+", " ", str(payload.get("name") or default_name).strip())[:100] or default_name
         description = str(payload.get("description") or "").strip()[:400]
@@ -476,6 +717,8 @@ class ProjectManager:
             "updated_at": now,
             "slides_state": slides_state,
             "story_state": story_state,
+            "assets_manifest": list(payload.get("assets_manifest") or []),
+            "folder_summary": dict(payload.get("folder_summary") or {}),
             "render_history": [],
         }
         with self._lock:

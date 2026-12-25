@@ -1,6 +1,6 @@
 # CodeVideoGeneration Wiki
 
-**Version:** `v0.8.5`
+**Version:** `v0.9.0`
 
 - **[Home — Platform Overview](Home.md)**
 - **[01 — Getting Started & Launcher](01-Getting-Started-and-Launcher.md)**

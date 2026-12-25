@@ -17,6 +17,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.9.0] - 2026-12-25
+
+### Added
+- **Smart Folder Drag-and-Drop & Intelligent Asset Library (`lab/engine/folder_classifier.py`):**
+  - Drag and drop any project folder from Explorer (recursive `webkitGetAsEntry()`), pick via `<input webkitdirectory>`, or import an allowlisted local folder path directly inside the Project Hub.
+  - Classifies files into semantic roles (`screenplay`, `character_notes`, `protagonist_image`, `scene_image`, `voice_sample`, `music_score`, `sfx_audio`, `data_artifact`, `code_artifact`, `other_asset`) with confidence scores, informing profile, cast, script, dialogue, style, score, voice sample, tags & slide queue automatically.
+  - Added `POST /api/projects/import-local-folder`, `POST /api/projects/<id>/ingest-batch`, `POST /api/projects/<id>/assign-asset`, **6 clean generic templates**, and 1-click role reassignment (`Set Hero`, `Set Score`, `Set Voice`, `Load Script`) in the `Project & History` inspector.
+- **Draggable 12px Center Splitter & Zero-Clip Responsive UI (`lab/studio/styles.css`, `app.js`):**
+  - Full-viewport flex layout (`100vh`), grab-friendly 12px `.resizer` with visible grip pill, pointer + mouse fallback, `body.is-resizing` lock, and `min-width: 0` / `flex-wrap: wrap` across all bars, chips, cards, and buttons so zero elements clip at any window width or scale.
+
+### Changed
+- Replaced all test demo names/references with 100% original generic fixtures (*Lantern Valley Crossing*, *Botanical Fable*, *Coastal Crossing*, *Wild Horizon Mini-Doc*) and regenerated clean generic GUI/animation assets.
+
+---
+
 ## [0.8.5] - 2026-12-25
 
 ### Added
@@ -34,7 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - **Durable Project Management (`lab/engine/projects.py`):**
   - Stores projects under `lab/projects/<id>/` (gitignored, on `D:`) with atomic `project.json` (`cvg.project/v1`) and promoted durable `assets/` copies (surviving OS temp cleanup/reboots).
-  - Supports 4 starter templates (`sir_mouse_2d`, `cinema_hero`, `slides_showcase`, `blank`), pinning, search, profile/status filters, archiving, duplication (with path remapping), portable `.cvg.zip` export, tags, director notes, and per-project render history (capped at 25).
+  - Supports 6 starter templates (`animated_adventure_2d`, `watercolor_fable_2d`, `cinema_short`, `documentary_nature`, `slides_showcase`, `blank`), pinning, search, profile/status filters, archiving, duplication (with path remapping), portable `.cvg.zip` export, tags, director notes, and per-project render history (capped at 25).
 - **Project Management REST API (`lab/studio_server.py`):** Added `GET /api/projects`, `GET /api/projects/<id>`, `GET /api/projects/<id>/asset/<file>`, `GET /api/projects/<id>/export`, `POST /api/projects`, `/save`, `/duplicate`, and `/delete` with full CSRF + path-allowlist hardening and automatic render-history recording on completion.
 - **Studio Project Hub UI/UX (`lab/studio/`):** Added active-project top strip with dirty indicator + `Save (Ctrl+S)`, debounced auto-save (`2.5s`), accessible slide-over Project Hub Drawer (cards grid, quick create, search/filter, inline 2-click delete confirm), and a `Project & History` right-inspector tab with one-click `Open in Review`.
 
@@ -57,7 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Added top-level 3-profile switcher (`Animated Slides` | `2D Animation` | `True Video Production`) while keeping 100% backwards compatibility with Profile 1 (`v0.6.0`).
   - Made **Local PC (`2.5D Animation & Local Voice`)** the explicit **default** compute backend across Profiles 2 & 3, with selectable slots for Google Colab Pro, Remote GPU Worker, Google Veo / Gemini API, and fal.ai (Phase 3+).
 - **Canonical `StoryIR` & Screenplay Compiler (`lab/engine/story_ir.py`):**
-  - Defined `cvg.story_ir/v1` schema with 6 curated 2D image styles (`don_bluth_cel` default, `ghibli_watercolor`, `cinema_anime`, `graphic_novel`, `storybook_gouache`, `editorial_vector`), 4 animation styles (`parallax_25d` default, `on_twos_cel` 12 fps stepped, `dialogue_cutout`, `generative_2d_i2v`), 4 cinema looks, dual-route lip-sync routing (`human_driver` vs. `joint_audio_video`), 6 voice presets, screenplay/story parser, and 1-click *Sir Mouse-A-Lot* demo story.
+  - Defined `cvg.story_ir/v1` schema with 6 curated 2D image styles (`don_bluth_cel` default, `ghibli_watercolor`, `cinema_anime`, `graphic_novel`, `storybook_gouache`, `editorial_vector`), 4 animation styles (`parallax_25d` default, `on_twos_cel` 12 fps stepped, `dialogue_cutout`, `generative_2d_i2v`), 4 cinema looks, dual-route lip-sync routing (`human_driver` vs. `joint_audio_video`), 6 voice presets, screenplay/story parser, and 1-click *Lantern Valley Crossing* demo story.
 - **Audio-First Local Voice Engine (`lab/engine/voice_engine.py`):**
   - Zero-pip-dependency local voice synthesis via built-in Windows `System.Speech.Synthesis.SpeechSynthesizer` (env-var parameterized static PowerShell command — zero command injection) polished through FFmpeg to 48 kHz stereo PCM WAV, plus pure-Python cadence fallback and per-frame RMS speech envelope extraction.
 - **Local 2.5D Multi-Plane Animation Production Engine (`lab/engine/cinema_assembler.py`):**

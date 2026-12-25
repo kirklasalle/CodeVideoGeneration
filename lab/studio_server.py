@@ -79,6 +79,7 @@ from engine.ffmpeg_pipe import (  # noqa: E402
     probe_ffmpeg_capabilities,
     verify_compressed_media,
 )
+from engine.folder_classifier import should_skip_relpath  # noqa: E402
 from engine.projects import (  # noqa: E402
     PROJECT_TEMPLATES,
     ProjectManager,
@@ -992,7 +993,7 @@ class StudioServer(ThreadingHTTPServer):
         self.tracer.emit(
             "INFO",
             "server.start",
-            "CodeVideo Studio v0.8.0 initialized",
+            "CodeVideo Studio v0.9.0 initialized",
             meta={
                 "host": bind_host,
                 "output_dir": str(self.output_dir),
@@ -1135,7 +1136,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json(
                     200,
                     {
-                        "studio_version": "0.8.5",
+                        "studio_version": "0.9.0",
                         "python_version": sys.version.split()[0],
                         "rust_ready": RUST_BIN.exists(),
                         "rust_bin": str(RUST_BIN),
@@ -1438,6 +1439,32 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json(200, health)
                 return
 
+            if route == "/api/projects/import-local-folder":
+                folder = _validate_input_path(
+                    payload.get("folder_path") or "", self.server.allowed_input_roots
+                )
+                if not folder.exists() or not folder.is_dir():
+                    raise _HttpError(404, f"Folder not found: {folder}")
+                entries: List[Tuple[Path, str]] = []
+                for p in sorted(folder.rglob("*")):
+                    if not p.is_file():
+                        continue
+                    rel = str(p.relative_to(folder)).replace("\\", "/")
+                    if should_skip_relpath(rel):
+                        continue
+                    entries.append((p.resolve(), rel))
+                    if len(entries) >= 64:
+                        break
+                if not entries:
+                    raise _HttpError(400, "No supported files found in folder.")
+                proj_name = str(payload.get("name") or folder.name).strip() or folder.name
+                created = self.server.projects.create_project({"name": proj_name, "template": "blank"})
+                enriched, summary = self.server.projects.ingest_folder_files(
+                    created["id"], folder.name, entries, apply_smart_fill=True
+                )
+                self._send_json(201, {"project": enriched, "summary": summary})
+                return
+
             if route == "/api/projects":
                 clean_p = _validate_project_payload_paths(payload, self.server.allowed_input_roots)
                 proj = self.server.projects.create_project(clean_p)
@@ -1457,6 +1484,35 @@ class StudioHandler(BaseHTTPRequestHandler):
                             payload, self.server.allowed_input_roots
                         )
                         proj = self.server.projects.save_project(pid, clean_p)
+                        self._send_json(200, {"project": proj})
+                        return
+                    if action == "ingest-batch":
+                        raw_files = payload.get("files") or []
+                        if not isinstance(raw_files, list) or not raw_files:
+                            raise _HttpError(400, "'files' must be a non-empty list.")
+                        entries = []
+                        for item in raw_files[:64]:
+                            if not isinstance(item, dict) or not item.get("path"):
+                                continue
+                            fp = _validate_input_path(item["path"], self.server.allowed_input_roots)
+                            rel = str(item.get("rel_path") or fp.name).replace("\\", "/")
+                            entries.append((fp, rel))
+                        if not entries:
+                            raise _HttpError(400, "No valid files provided.")
+                        folder_name = str(payload.get("folder_name") or "Imported Folder").strip()
+                        apply_fill = bool(payload.get("apply_smart_fill", True))
+                        proj, summary = self.server.projects.ingest_folder_files(
+                            pid, folder_name, entries, apply_smart_fill=apply_fill
+                        )
+                        self._send_json(200, {"project": proj, "summary": summary})
+                        return
+                    if action == "assign-asset":
+                        asset_name = str(payload.get("asset_name") or "").strip()
+                        role = str(payload.get("role") or "").strip()
+                        try:
+                            proj = self.server.projects.assign_asset_role(pid, asset_name, role)
+                        except ValueError as exc:
+                            raise _HttpError(400, str(exc)) from exc
                         self._send_json(200, {"project": proj})
                         return
                     if action == "duplicate":
@@ -1804,7 +1860,7 @@ def main() -> None:
         allow_remote_vlm=args.allow_remote_vlm,
     )
     url = f"http://{args.host}:{args.port}"
-    print(f"CodeVideo Studio v0.8.5 running at {url}")
+    print(f"CodeVideo Studio v0.9.0 running at {url}")
     print("Press Ctrl+C to stop.")
     if not args.no_open:
         threading.Timer(0.35, lambda: webbrowser.open(url)).start()

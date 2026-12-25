@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title CodeVideoGeneration v0.8.5 Launcher
+title CodeVideoGeneration v0.9.0 Launcher
 cd /d "%~dp0"
 
 set "PREFLIGHT_ONLY=0"
@@ -26,7 +26,7 @@ if "!PREFLIGHT_FATAL!"=="1" (
 :MENU
 echo.
 echo ============================================================
-echo   CodeVideoGeneration v0.8.5 - Launcher Menu
+echo   CodeVideoGeneration v0.9.0 - Launcher Menu
 echo ============================================================
 echo   [1] Start CodeVideo Studio (Tri-Profile Web UI, :8765)
 echo   [2] Start Studio (Custom Port / --allow-dir / No Browser)
@@ -72,7 +72,7 @@ set "PORT_PID="
 
 echo.
 echo ============================================================
-echo   CodeVideoGeneration v0.8.5 - Preflight Checks
+echo   CodeVideoGeneration v0.9.0 - Preflight Checks
 echo ============================================================
 
 :: [1/8] Python 3 Runtime
@@ -237,7 +237,7 @@ if not "!PORT_PID!"=="" (
         goto MENU
     )
 )
-echo Starting CodeVideo Studio v0.8.5 at http://127.0.0.1:!STUDIO_PORT! ...
+echo Starting CodeVideo Studio v0.9.0 at http://127.0.0.1:!STUDIO_PORT! ...
 echo Press Ctrl+C in this window to stop the server and return to menu.
 echo.
 python lab\studio_server.py --port !STUDIO_PORT!

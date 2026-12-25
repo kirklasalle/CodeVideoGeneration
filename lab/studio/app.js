@@ -1,4 +1,4 @@
-// CodeVideo Studio v0.8.0 — Hardened Zero-Dependency Tri-Profile & Project Studio Controller
+// CodeVideo Studio v0.9.0 — Hardened Zero-Dependency Tri-Profile & Smart Project Library Controller
 
 const CSRF_TOKEN = document.querySelector('meta[name="cvg-csrf"]')?.content || "";
 
@@ -549,7 +549,7 @@ async function loadStoryCatalog() {
     renderStyleCardGrid("story-anim-style-grid", cat.animation_styles_2d, state.storyAnimStyle, pickAnimStyle);
     updateBackendNote();
 
-    // Seed Sir Mouse-A-Lot demo text if empty so users can click Render immediately
+    // Seed generic Lantern Valley demo text if empty so users can click Render immediately
     if (!$("story-text").value.trim() && cat.demo_story) {
       applyDemoStory(cat.demo_story);
     }
@@ -560,9 +560,9 @@ async function loadStoryCatalog() {
 
 function applyDemoStory(demo) {
   if (!demo) return;
-  $("story-title").value = demo.title || "The Adventures of Sir Mouse-A-Lot";
-  $("story-prot-name").value = demo.protagonist_name || "Sir Mouse-A-Lot";
-  $("story-species").value = demo.species_type || "anthropomorphic";
+  $("story-title").value = demo.title || "Lantern Valley Crossing";
+  $("story-prot-name").value = demo.protagonist_name || "Aria";
+  $("story-species").value = demo.species_type || "human";
   if (demo.voice_preset) $("story-voice-preset").value = demo.voice_preset;
   $("story-text").value = demo.story_text || "";
   $("story-dialogue").value = demo.dialogue_text || "";
@@ -1308,10 +1308,201 @@ function renderProjectInspectorPanel() {
       el("div", { className: "btn-row" }, [dupBtn, expLink]),
     ]),
     el("div", {}, [
+      el("h3", { textContent: `Smart Asset Library (${(p.assets_manifest || []).length})` }),
+      ...(renderAssetLibraryBuckets(p)),
+    ]),
+    el("div", {}, [
       el("h3", { textContent: `Render History (${hist.length})` }),
       ...histNodes,
     ])
   );
+}
+
+function renderAssetLibraryBuckets(proj) {
+  const manifest = proj.assets_manifest || [];
+  if (!manifest.length) {
+    return [
+      el("p", {
+        className: "muted small",
+        textContent: "Drop a project folder in the Project Hub to automatically sort scripts, characters, scenes, audio & data here.",
+      }),
+    ];
+  }
+  const order = [
+    ["scripts", "Scripts & Story"],
+    ["characters", "Characters & Portraits"],
+    ["scenes", "Scenes & Backdrops"],
+    ["audio", "Music & Voice Audio"],
+    ["data_code", "Data & Code"],
+    ["other", "Other Assets"],
+  ];
+  const groups = new Map();
+  for (const item of manifest) {
+    const b = item.bucket || "other";
+    if (!groups.has(b)) groups.set(b, []);
+    groups.get(b).push(item);
+  }
+  const sections = [];
+  for (const [bKey, bLabel] of order) {
+    const list = groups.get(bKey) || [];
+    if (!list.length) continue;
+    const cards = list.map((item) => {
+      const storedName = item.stored_name || item.name;
+      const aUrl = safeProjectAssetUrl(item.url || "");
+      const isImg = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"].includes(String(item.ext || "").toLowerCase());
+      const thumb = isImg && aUrl
+        ? el("img", { className: "asset-lib-thumb", src: aUrl, alt: item.name })
+        : el("div", { className: "asset-lib-icon", textContent: String(item.ext || "FILE").replace(".", "").toUpperCase().slice(0, 4) });
+      const actBtns = [];
+      const addRoleBtn = (label, role) => {
+        const b = el("button", { type: "button", className: "btn btn-ghost btn-sm", textContent: label });
+        b.addEventListener("click", async () => {
+          try {
+            const res = await apiJson(`/api/projects/${encodeURIComponent(proj.id)}/assign-asset`, {
+              method: "POST",
+              body: JSON.stringify({ asset_name: storedName, role }),
+            });
+            hydrateWorkspaceFromProject(res.project);
+            applyInspectorTab("project");
+            announce(`Assigned ${item.name} as ${role}.`);
+          } catch (err) {
+            announce(err.message);
+          }
+        });
+        actBtns.push(b);
+      };
+      if (isImg) {
+        addRoleBtn("Set Hero", "protagonist_image");
+      } else if ([".wav", ".mp3", ".flac", ".ogg", ".m4a"].includes(String(item.ext || "").toLowerCase())) {
+        addRoleBtn("Set Score", "music_score");
+        addRoleBtn("Set Voice", "voice_sample");
+      } else if ([".md", ".txt", ".rst", ".fountain"].includes(String(item.ext || "").toLowerCase())) {
+        addRoleBtn("Load Script", "screenplay");
+      }
+      return el("div", { className: "asset-lib-card" }, [
+        thumb,
+        el("div", { className: "asset-lib-meta" }, [
+          el("div", { className: "asset-lib-name", title: item.rel_path || item.name, textContent: item.name }),
+          el("div", {
+            className: "muted small",
+            textContent: `${String(item.role || "").replaceAll("_", " ")} · ${Math.round((item.confidence || 0) * 100)}%`,
+          }),
+        ]),
+        ...(actBtns.length ? [el("div", { className: "asset-lib-actions" }, actBtns)] : []),
+      ]);
+    });
+    sections.push(
+      el("div", { className: "asset-bucket" }, [
+        el("h4", { className: "asset-bucket-title", textContent: `${bLabel} (${list.length})` }),
+        ...cards,
+      ])
+    );
+  }
+  return sections;
+}
+
+async function readDroppedEntriesRecursively(dataTransfer) {
+  const out = [];
+  const items = Array.from(dataTransfer?.items || []);
+  const entries = items
+    .map((it) => (typeof it.webkitGetAsEntry === "function" ? it.webkitGetAsEntry() : null))
+    .filter(Boolean);
+
+  if (!entries.length) {
+    for (const f of Array.from(dataTransfer?.files || [])) {
+      out.push({ file: f, relPath: f.webkitRelativePath || f.name });
+    }
+    return { folderName: "Dropped Files", files: out };
+  }
+
+  let folderName = entries[0]?.isDirectory ? entries[0].name : "Imported Project";
+  const walk = async (entry, prefix) => {
+    if (!entry || out.length >= 64) return;
+    if (entry.isFile) {
+      await new Promise((resolve) => {
+        entry.file(
+          (file) => {
+            const rel = prefix ? `${prefix}/${file.name}` : file.name;
+            out.push({ file, relPath: rel });
+            resolve();
+          },
+          () => resolve()
+        );
+      });
+    } else if (entry.isDirectory) {
+      if ([".git", "__pycache__", "node_modules", "target"].includes(entry.name.toLowerCase())) return;
+      const reader = entry.createReader();
+      const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+      const readBatch = () =>
+        new Promise((resolve) => {
+          reader.readEntries(
+            async (batch) => {
+              if (!batch || !batch.length) {
+                resolve();
+                return;
+              }
+              for (const child of batch) {
+                if (out.length >= 64) break;
+                await walk(child, nextPrefix);
+              }
+              await readBatch();
+              resolve();
+            },
+            () => resolve()
+          );
+        });
+      await readBatch();
+    }
+  };
+  for (const e of entries) {
+    if (out.length >= 64) break;
+    await walk(e, "");
+  }
+  return { folderName, files: out };
+}
+
+async function handleFolderImportUpload(folderName, filePairs) {
+  const statusEl = $("proj-folder-status");
+  if (!filePairs.length) {
+    statusEl.textContent = "No supported files found in that folder.";
+    return;
+  }
+  statusEl.textContent = `Uploading & sorting ${filePairs.length} file(s) from "${folderName}"...`;
+  const uploaded = [];
+  for (const pair of filePairs.slice(0, 64)) {
+    try {
+      const up = await uploadSingleFile(pair.file);
+      uploaded.push({ path: up.path, rel_path: pair.relPath });
+    } catch {
+      // skip individual unreadable/oversize files cleanly
+    }
+  }
+  if (!uploaded.length) {
+    statusEl.textContent = "Could not upload any files from that folder.";
+    return;
+  }
+  try {
+    let targetId = state.activeProject?.id;
+    if (!targetId) {
+      const created = await apiJson("/api/projects", {
+        method: "POST",
+        body: JSON.stringify({ name: folderName, template: "blank" }),
+      });
+      targetId = created.project.id;
+    }
+    const res = await apiJson(`/api/projects/${encodeURIComponent(targetId)}/ingest-batch`, {
+      method: "POST",
+      body: JSON.stringify({ folder_name: folderName, files: uploaded, apply_smart_fill: true }),
+    });
+    hydrateWorkspaceFromProject(res.project);
+    applyInspectorTab("project");
+    const c = res.summary.bucket_counts || {};
+    statusEl.textContent = `Sorted ${res.summary.total_files} file(s) -> Profile '${res.summary.profile}' (${c.scripts || 0} scripts, ${c.characters || 0} chars, ${c.scenes || 0} scenes, ${c.audio || 0} audio, ${c.data_code || 0} data/code).`;
+    refreshProjectsList();
+    announce(statusEl.textContent);
+  } catch (err) {
+    statusEl.textContent = `Import error: ${err.message}`;
+  }
 }
 
 function openProjectHub() {
@@ -1448,33 +1639,60 @@ function renderProjectsGrid() {
 }
 
 // ---------------------------------------------------------------------------
-// Draggable & Keyboard-Accessible Split-Pane Resizer
+// Draggable & Keyboard-Accessible Split-Pane Resizer (Mouse + Pointer + Touch)
 // ---------------------------------------------------------------------------
 
 function initResizer() {
   const resizer = $("pane-resizer");
+  const workspace = $("workspace");
   const root = document.documentElement;
-  let splitPct = Number(localStorage.getItem("cvg_split_pct")) || 40;
+  let splitPct = Number(localStorage.getItem("cvg_split_pct")) || 38;
   const setSplit = (pct) => {
-    splitPct = Math.max(24, Math.min(58, pct));
-    root.style.setProperty("--split-right", `${splitPct}%`);
-    localStorage.setItem("cvg_split_pct", String(splitPct));
+    splitPct = Math.max(20, Math.min(68, pct));
+    root.style.setProperty("--split-right", `${splitPct.toFixed(1)}%`);
+    localStorage.setItem("cvg_split_pct", String(Math.round(splitPct)));
   };
   setSplit(splitPct);
 
   let dragging = false;
-  resizer.addEventListener("pointerdown", (e) => {
-    dragging = true;
-    resizer.setPointerCapture(e.pointerId);
-  });
-  resizer.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
-    const rect = $("workspace").getBoundingClientRect();
-    const rightPct = ((rect.right - e.clientX) / Math.max(rect.width, 1)) * 100;
+  const updateFromClientX = (clientX) => {
+    const rect = workspace.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const rightPct = ((rect.right - clientX) / rect.width) * 100;
     setSplit(rightPct);
+  };
+
+  const stopDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    document.body.classList.remove("is-resizing");
+  };
+
+  resizer.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+    dragging = true;
+    document.body.classList.add("is-resizing");
+    try { resizer.setPointerCapture(e.pointerId); } catch {}
+    updateFromClientX(e.clientX);
   });
-  resizer.addEventListener("pointerup", () => { dragging = false; });
-  resizer.addEventListener("dblclick", () => setSplit(40));
+  window.addEventListener("pointermove", (e) => {
+    if (dragging) updateFromClientX(e.clientX);
+  });
+  window.addEventListener("pointerup", stopDrag);
+  window.addEventListener("pointercancel", stopDrag);
+  // Classic mouse fallback in case pointer capture is interrupted
+  resizer.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    dragging = true;
+    document.body.classList.add("is-resizing");
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (dragging) updateFromClientX(e.clientX);
+  });
+  window.addEventListener("mouseup", stopDrag);
+  resizer.addEventListener("dblclick", () => setSplit(38));
   resizer.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft") setSplit(splitPct + 3);
     if (e.key === "ArrowRight") setSplit(splitPct - 3);
@@ -1504,7 +1722,7 @@ function init() {
     btn.addEventListener("click", () => applyInspectorTab(btn.dataset.inspectorTab));
   });
   $("btn-create-project").addEventListener("click", async () => {
-    const tmpl = $("proj-new-template").value || "sir_mouse_2d";
+    const tmpl = $("proj-new-template").value || "animated_adventure_2d";
     const name = $("proj-new-name").value.trim();
     const res = await apiJson("/api/projects", {
       method: "POST",
@@ -1514,6 +1732,45 @@ function init() {
     hydrateWorkspaceFromProject(res.project);
     closeProjectHub();
     announce(`Created project "${res.project.name}".`);
+  });
+
+  // Smart Project Folder Drag-and-Drop, Picker & Local Path Import
+  const fdz = $("proj-folder-dropzone");
+  ["dragenter", "dragover"].forEach((ev) => fdz.addEventListener(ev, (e) => { e.preventDefault(); fdz.classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach((ev) => fdz.addEventListener(ev, (e) => { e.preventDefault(); fdz.classList.remove("dragover"); }));
+  fdz.addEventListener("drop", async (e) => {
+    const { folderName, files } = await readDroppedEntriesRecursively(e.dataTransfer);
+    await handleFolderImportUpload(folderName, files);
+  });
+  $("proj-folder-input").addEventListener("change", async (e) => {
+    const fileList = Array.from(e.target.files || []);
+    if (!fileList.length) return;
+    const firstRel = fileList[0].webkitRelativePath || fileList[0].name;
+    const folderName = firstRel.includes("/") ? firstRel.split("/")[0] : "Imported Folder";
+    const pairs = fileList.map((f) => ({ file: f, relPath: f.webkitRelativePath || f.name }));
+    await handleFolderImportUpload(folderName, pairs);
+    e.target.value = "";
+  });
+  $("btn-import-local-folder").addEventListener("click", async () => {
+    const fp = $("proj-local-folder-input").value.trim();
+    if (!fp) return;
+    const statusEl = $("proj-folder-status");
+    statusEl.textContent = `Scanning local folder "${fp}"...`;
+    try {
+      const res = await apiJson("/api/projects/import-local-folder", {
+        method: "POST",
+        body: JSON.stringify({ folder_path: fp }),
+      });
+      hydrateWorkspaceFromProject(res.project);
+      applyInspectorTab("project");
+      $("proj-local-folder-input").value = "";
+      const c = res.summary.bucket_counts || {};
+      statusEl.textContent = `Imported ${res.summary.total_files} file(s) -> Profile '${res.summary.profile}' (${c.scripts || 0} scripts, ${c.characters || 0} chars, ${c.scenes || 0} scenes, ${c.audio || 0} audio).`;
+      refreshProjectsList();
+      announce(statusEl.textContent);
+    } catch (err) {
+      statusEl.textContent = `Import error: ${err.message}`;
+    }
   });
   $("btn-save-current-as-project").addEventListener("click", async () => {
     const snap = collectCurrentProjectState();
@@ -1562,7 +1819,7 @@ function init() {
   // Story / Cinema Step 1 & 2 event wiring
   $("btn-load-demo-story").addEventListener("click", () => {
     applyDemoStory(state.catalog?.demo_story);
-    announce("Loaded Sir Mouse-A-Lot demo story.");
+    announce("Loaded Lantern Valley demo story.");
   });
   $("story-prot-file").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];

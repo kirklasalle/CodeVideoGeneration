@@ -17,7 +17,7 @@ erDiagram
     PROJECT {
         string id PK "prj_<10hex>"
         string schema "cvg.project/v1"
-        string name "Sir Mouse Ep. 1"
+        string name "Lantern Valley Ep. 1"
         string profile "slides | animation_2d | video_production"
         string status "draft | in_progress | rendered | archived"
         boolean pinned
@@ -66,14 +66,18 @@ stateDiagram-v2
 
 ---
 
-## 3. Built-In Starter Templates
+## 3. Built-In Starter Templates & Smart Folder Import
 
 | Template ID | Name | Profile | Pre-Populated Content |
 | :--- | :--- | :--- | :--- |
-| **`sir_mouse_2d`** | *Sir Mouse-A-Lot (2D Animation)* | `animation_2d` | Classic Cel / Don Bluth, Local 2.5D parallax, heroic dialogue, golden-hour bridge action |
-| **`cinema_hero`** | *Cinema Short (True Video)* | `video_production` | Golden Hour look, human auto lip-sync routing, coastal cliff starter shot |
-| **`slides_showcase`** | *Artifact Deck (Animated Slides)* | `slides` | Pure-code deterministic HD presentation settings |
-| **`blank`** | *Blank Project* | chosen | Clean slate ready for any workflow |
+| **`animated_adventure_2d`** | *Lantern Valley Adventure (2D Local 2.5D)* | `animation_2d` | Classic Cel / Local 2.5D parallax story starter with voiced dialogue |
+| **`watercolor_fable_2d`** | *Botanical Fable (Watercolor On-Twos)* | `animation_2d` | Soft botanical watercolor palette with stepped 12 fps hand-drawn cadence |
+| **`cinema_short`** | *Coastal Crossing (True Video Production)* | `video_production` | Golden Hour look, human auto lip-sync routing, coastal cliff starter shot |
+| **`documentary_nature`** | *Wild Horizon Mini-Doc (Documentary)* | `video_production` | Clean documentary naturalism look for narrated shorts |
+| **`slides_showcase`** | *Technical & Data Deck (Animated Slides)* | `slides` | Pure-code deterministic HD presentation settings |
+| **`blank`** | *Blank Multi-Profile Workspace* | chosen | Clean slate — ideal before dropping your project folder |
+
+> **Smart Folder Drag-and-Drop (`v0.9.0`):** Drag an entire folder from Explorer into the Project Hub (or click **Choose Folder** / enter an allowlisted local folder path). `lab/engine/folder_classifier.py` recursively classifies scripts, character art, scene plates, voice samples, musical scores, CSV/JSON & code—then auto-configures the Studio profile, cast, script, audio, and tags with 1-click role reassignment (`Set Hero`, `Set Score`, `Set Voice`, `Load Script`).
 
 ---
 

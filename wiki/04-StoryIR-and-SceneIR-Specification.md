@@ -14,7 +14,7 @@ Emitted by `lab/engine/story_ir.py` (`compile_story_to_ir`). Every field is vali
 {
   "schema": "cvg.story_ir/v1",
   "profile": "animation_2d",
-  "title": "The Adventures of Sir Mouse-A-Lot",
+  "title": "Lantern Valley Crossing",
   "compute_backend": "local",
   "effective_backend": "local",
   "backend_note": "Running 100% locally via 2.5D multi-plane animation + local voice.",
@@ -29,10 +29,10 @@ Emitted by `lab/engine/story_ir.py` (`compile_story_to_ir`). Every field is vali
   "custom_style_prompt": "",
   "lipsync_mode": "auto",
   "protagonist": {
-    "name": "Sir Mouse-A-Lot",
-    "species_type": "anthropomorphic",
-    "image_path": "D:/Projects/CodeVideoGeneration/lab/projects/prj_a1b2c3d4e5/assets/prot_sir_mouse.png",
-    "voice_preset": "hero_baritone",
+    "name": "Aria",
+    "species_type": "human",
+    "image_path": "D:/Projects/CodeVideoGeneration/lab/projects/prj_a1b2c3d4e5/assets/prot_aria.png",
+    "voice_preset": "bright_adventurer",
     "voice_sample_path": ""
   },
   "score_audio_path": "",
@@ -41,7 +41,7 @@ Emitted by `lab/engine/story_ir.py` (`compile_story_to_ir`). Every field is vali
     {
       "shot_number": 1,
       "title": "Establishing Shot",
-      "action": "EXT. ANCIENT MOSSY BRIDGE - GOLDEN HOUR",
+      "action": "EXT. LANTERN VALLEY BRIDGE - GOLDEN HOUR",
       "speaker": "",
       "dialogue": "",
       "framing": "wide",
@@ -49,20 +49,20 @@ Emitted by `lab/engine/story_ir.py` (`compile_story_to_ir`). Every field is vali
       "environment": "forest",
       "duration_s": 2.6,
       "dialogue_start_s": 0.0,
-      "lipsync_route": "joint_audio_video"
+      "lipsync_route": "human_driver"
     },
     {
       "shot_number": 2,
-      "title": "Sir Mouse-A-Lot — Line 1",
-      "action": "Sunlight filters through towering oak trees above a misty stone bridge.",
-      "speaker": "SIR MOUSE-A-LOT",
-      "dialogue": "Even the smallest blade can defend the brightest dawn.",
+      "title": "Aria — Line 1",
+      "action": "Sunlight filters through ancient cedar trees above a misty stone bridge.",
+      "speaker": "ARIA",
+      "dialogue": "Keep the lantern steady — the crossing opens at dusk.",
       "framing": "close_up",
       "camera_move": "close_up_dialogue",
       "environment": "forest",
       "duration_s": 4.6,
       "dialogue_start_s": 0.45,
-      "lipsync_route": "joint_audio_video"
+      "lipsync_route": "human_driver"
     }
   ]
 }
@@ -89,7 +89,7 @@ Emitted by `lab/engine/story_ir.py` (`compile_story_to_ir`). Every field is vali
 `parse_story_into_shots()` handles **both** casual story prompts AND formatted movie screenplays seamlessly:
 
 1. **Scene Headings:** Lines matching `INT.`, `EXT.`, `INT/EXT.`, `ACT <N>`, `SCENE <N>`, or Markdown headings (`#`, `##`, `###`) become distinct action beats.
-2. **Classic Screenplay Dialogue Blocks:** An ALL-CAPS speaker line (`SIR MOUSE-A-LOT (V.O.)`) followed by dialogue lines (skipping parenthetical directions like `(whispering)`).
+2. **Classic Screenplay Dialogue Blocks:** An ALL-CAPS speaker line (`ARIA (V.O.)`) followed by dialogue lines (skipping parenthetical directions like `(whispering)`).
 3. **Inline Dialogue Format:** Lines matching `SPEAKER: "Dialogue line"` (case-insensitive speaker in the Dialogue box; ALL-CAPS or matching protagonist name in the Story box).
 4. **Prose Chunking:** Long action paragraphs automatically split along sentence boundaries (`.!?`) at ~110-character cinematic beats.
 5. **Length-Prefixed SHA-256 `seed_hash`:** Encodes every field as `<byte_len>:<utf8_value>\n` before hashing so two different strings can never collide by concatenation (`"ab"+"c"` ≠ `"a"+"bc"`).

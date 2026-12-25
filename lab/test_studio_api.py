@@ -97,7 +97,7 @@ def main() -> None:
             # 2. Health & VLM probe
             code, raw, _ = _req("GET", f"{base}/api/health")
             health = json.loads(raw)
-            assert code == 200 and health["studio_version"] == "0.8.5" and health["rust_ready"]
+            assert code == 200 and health["studio_version"] == "0.9.0" and health["rust_ready"]
             assert "projects_count" in health and health["projects_count"] == 0
             assert health["default_compute_backend"] == "local"
             assert health["pil_available"] is True
@@ -361,7 +361,7 @@ def main() -> None:
             assert len(cat["profiles"]) == 3
             assert len(cat["image_styles_2d"]) == 6
             assert len(cat["animation_styles_2d"]) == 4
-            assert cat["demo_story"]["protagonist_name"] == "Sir Mouse-A-Lot"
+            assert cat["demo_story"]["protagonist_name"] == "Aria"
             print("[PASS] Story catalog (3 profiles, 6 image styles, 4 anim styles, Local 2.5D default)")
 
             # 11. Profile 2 (2D Animation) End-to-End Local 2.5D Render w/ Protagonist PNG + Score WAV + Voice
@@ -377,7 +377,7 @@ def main() -> None:
                 f"{base}/api/artifacts/upload",
                 prot_buf.getvalue(),
                 {
-                    "X-Filename": "sir_mouse_prot.png",
+                    "X-Filename": "aria_hero.png",
                     "Content-Type": "application/octet-stream",
                     "X-CSRF-Token": csrf_token,
                 },
@@ -399,24 +399,24 @@ def main() -> None:
 
             story_payload = {
                 "profile": "animation_2d",
-                "title": "Sir Mouse-A-Lot 2.5D Test",
+                "title": "Lantern Valley 2.5D Test",
                 "width": 320,
                 "height": 180,
                 "fps": 24,
                 "subtitles": True,
                 "output_format": "mp4_h264",
-                "output_name": "mouse_25d_test.mp4",
+                "output_name": "lantern_valley_test.mp4",
                 "image_style": "don_bluth_cel",
                 "animation_style": "parallax_25d",
                 "protagonist": {
-                    "name": "Sir Mouse-A-Lot",
+                    "name": "Aria",
                     "species_type": "anthropomorphic",
-                    "voice_preset": "hero_baritone",
+                    "voice_preset": "bright_adventurer",
                     "image_path": prot_up["path"],
                 },
                 "score_audio_path": score_up["path"],
-                "story_text": "EXT. ANCIENT MOSSY BRIDGE - GOLDEN HOUR\nSunlight pierces the oak canopy above a misty stone bridge.",
-                "dialogue_text": 'SIR MOUSE-A-LOT: "Hold fast, friends — dawn is ours!"',
+                "story_text": "EXT. LANTERN VALLEY BRIDGE - GOLDEN HOUR\nSunlight pierces the cedar canopy above a misty stone bridge.",
+                "dialogue_text": 'ARIA: "Keep the lantern steady — dusk opens the path!"',
             }
             code, raw, _ = _req(
                 "POST",
@@ -457,7 +457,7 @@ def main() -> None:
                     break
                 time.sleep(0.25)
             assert s_final is not None and s_final["status"] == "completed", f"Story render failed: {s_final}"
-            assert s_final["media_url"] == "/media/mouse_25d_test.mp4"
+            assert s_final["media_url"] == "/media/lantern_valley_test.mp4"
             assert s_final["av_sync_ms"] < 150.0
             assert len(s_final["keyframes"]) >= 2
             mcode, mbytes, _ = _req("GET", f"{base}{s_final['media_url']}")
@@ -544,7 +544,7 @@ def main() -> None:
             code, raw, _ = _req(
                 "POST",
                 f"{base}/api/projects",
-                json.dumps({"name": "Sir Mouse Ep 1", "template": "sir_mouse_2d", "tags": ["hero", "2d"]}).encode("utf-8"),
+                json.dumps({"name": "Lantern Valley Ep 1", "template": "animated_adventure_2d", "tags": ["hero", "2d"]}).encode("utf-8"),
                 json_hdrs,
             )
             assert code == 201
@@ -553,7 +553,7 @@ def main() -> None:
             assert prj["profile"] == "animation_2d" and prj["status"] == "draft" and prj["revision"] == 1
 
             # List & search & filter
-            code, raw, _ = _req("GET", f"{base}/api/projects?q=mouse&profile=animation_2d")
+            code, raw, _ = _req("GET", f"{base}/api/projects?q=lantern&profile=animation_2d")
             listed = json.loads(raw)
             assert code == 200 and len(listed["projects"]) == 1 and listed["projects"][0]["id"] == pid
 
@@ -562,15 +562,15 @@ def main() -> None:
                 "story_state": {
                     **story_payload,
                     "protagonist": {
-                        "name": "Sir Mouse-A-Lot",
-                        "species_type": "anthropomorphic",
-                        "voice_preset": "hero_baritone",
+                        "name": "Aria",
+                        "species_type": "human",
+                        "voice_preset": "bright_adventurer",
                         "image_path": prot_up["path"],
                     },
                     "score_audio_path": score_up["path"],
                 },
                 "pinned": True,
-                "notes": "Keep the bridge golden and atmospheric.",
+                "notes": "Keep the valley bridge golden and atmospheric.",
             }
             code, raw, _ = _req("POST", f"{base}/api/projects/{pid}/save", json.dumps(save_body).encode("utf-8"), json_hdrs)
             saved_p = json.loads(raw)["project"]
@@ -603,7 +603,7 @@ def main() -> None:
             assert loaded_p["render_history"][0]["job_id"] == p_job_id
 
             # Duplicate & Export ZIP
-            code, raw, _ = _req("POST", f"{base}/api/projects/{pid}/duplicate", json.dumps({"name": "Sir Mouse Ep 1 Copy"}).encode("utf-8"), json_hdrs)
+            code, raw, _ = _req("POST", f"{base}/api/projects/{pid}/duplicate", json.dumps({"name": "Lantern Valley Ep 1 Copy"}).encode("utf-8"), json_hdrs)
             assert code == 201
             dup_p = json.loads(raw)["project"]
             dup_id = dup_p["id"]
@@ -762,6 +762,67 @@ def main() -> None:
             finally:
                 mock_srv.shutdown()
                 mock_srv.server_close()
+
+            # 16. v0.9.0 Smart Folder Classifier, Batch Ingest & Manual Role Reassignment
+            sample_folder = root / "smart_demo_folder"
+            (sample_folder / "scripts").mkdir(parents=True)
+            (sample_folder / "art").mkdir(parents=True)
+            (sample_folder / "audio").mkdir(parents=True)
+            scr_f = sample_folder / "scripts" / "valley_script.md"
+            scr_f.write_text("# Autumn Crossing\n\nEXT. VALLEY BRIDGE - SUNSET\nARIA: \"Light the beacons before dusk!\"\n", encoding="utf-8")
+            hero_f = sample_folder / "art" / "protagonist_aria.png"
+            hero_f.write_bytes(prot_buf.getvalue())
+            bg_f = sample_folder / "art" / "scene_bridge_bg.png"
+            bg_f.write_bytes(prot_buf.getvalue())
+            score_f = sample_folder / "audio" / "theme_score.wav"
+            score_f.write_bytes(score_bytes)
+
+            # Allowlist sample_folder by testing ingest-batch via uploads + direct classifier
+            from engine.folder_classifier import classify_files, infer_project_config
+            cl = classify_files([(scr_f, "scripts/valley_script.md"), (hero_f, "art/protagonist_aria.png"), (bg_f, "art/scene_bridge_bg.png"), (score_f, "audio/theme_score.wav")])
+            inf = infer_project_config("smart_demo_folder", cl)
+            assert inf["profile"] == "animation_2d"
+            assert inf["name"] == "Autumn Crossing"
+            assert inf["bucket_counts"]["scripts"] == 1
+            assert inf["bucket_counts"]["characters"] == 1
+            assert inf["bucket_counts"]["scenes"] == 1
+            assert inf["bucket_counts"]["audio"] == 1
+            assert "ARIA" in inf["dialogue_text"]
+
+            # Test HTTP ingest-batch using uploaded temp copies
+            up_scr_raw = _req("POST", f"{base}/api/artifacts/upload", scr_f.read_bytes(), {"X-Filename": "valley_script.md", "Content-Type": "application/octet-stream", "X-CSRF-Token": csrf_token})[1]
+            up_scr = json.loads(up_scr_raw)
+            code, raw_ib, _ = _req(
+                "POST",
+                f"{base}/api/projects/{pid}/ingest-batch",
+                json.dumps({
+                    "folder_name": "Autumn Crossing",
+                    "files": [
+                        {"path": up_scr["path"], "rel_path": "scripts/valley_script.md"},
+                        {"path": prot_up["path"], "rel_path": "art/protagonist_aria.png"},
+                        {"path": score_up["path"], "rel_path": "audio/theme_score.wav"},
+                    ],
+                }).encode("utf-8"),
+                json_hdrs,
+            )
+            ib = json.loads(raw_ib)
+            assert code == 200 and ib["summary"]["total_files"] == 3
+            assert len(ib["project"]["assets_manifest"]) == 3
+
+            # Manual role assignment
+            stored_score = next(x["stored_name"] for x in ib["project"]["assets_manifest"] if x["ext"] == ".wav")
+            code, raw_ar, _ = _req(
+                "POST",
+                f"{base}/api/projects/{pid}/assign-asset",
+                json.dumps({"asset_name": stored_score, "role": "voice_sample"}).encode("utf-8"),
+                json_hdrs,
+            )
+            assert code == 200 and stored_score in json.loads(raw_ar)["project"]["story_state"]["protagonist"]["voice_sample_path"]
+
+            # Security: CSRF + outside-root folder rejection
+            _expect_http((403,), "POST", f"{base}/api/projects/import-local-folder", b'{"folder_path":"."}', {"Content-Type": "application/json"})
+            _expect_http((403,), "POST", f"{base}/api/projects/import-local-folder", json.dumps({"folder_path": str(root)}).encode("utf-8"), json_hdrs)
+            print("[PASS] Smart folder classifier, ingest-batch, role assignment & folder security")
 
             print("ALL STUDIO API TESTS PASSED")
         finally:

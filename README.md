@@ -1,7 +1,7 @@
 ![CodeVideoGeneration v0.8.5 Banner](docs/assets/readme_banner.png)
 
 <p align="center">
-  <img alt="Release v0.8.5" src="https://img.shields.io/badge/release-v0.8.5-38bdf8?style=flat-square">
+  <img alt="Release v0.9.0" src="https://img.shields.io/badge/release-v0.9.0-38bdf8?style=flat-square">
   <img alt="Rust 0 Crates" src="https://img.shields.io/badge/Rust-0%20crates%20%C2%B7%200%20unsafe-f97316?style=flat-square">
   <img alt="Python Stdlib Core" src="https://img.shields.io/badge/Python-stdlib%20core-34d399?style=flat-square">
   <img alt="Local 2.5D Default" src="https://img.shields.io/badge/Local%202.5D-default%20%240.00-f59e0b?style=flat-square">
@@ -11,7 +11,7 @@
 
 # CodeVideoGeneration — Tri-Profile Video Production Studio & Pure-Code Engine
 
-**A First-Principles Deep Research Compendium, Tri-Profile Project Studio & Video Compiler (`v0.8.5`)**
+**A First-Principles Deep Research Compendium, Tri-Profile Project Studio & Video Compiler (`v0.9.0`)**
 
 > **The Ultimate Goal:** *Code as the deterministic film director, continuity engine, and master compositor—supporting **Animated Slides** (`v0.6.0`), **2D Animation** with **Local 2.5D multi-plane production as default** (`v0.7.0`), and **True Video Production** (voiced local previz today; pluggable **Google Colab Pro / Remote / Cloud** photorealistic I2V & cloning in `v0.8.5`).*
 
@@ -30,10 +30,10 @@
 
 ### CodeVideo Studio GUI (`v0.8.5` Architecture & Live Capture)
 
-| `v0.8.5` Tri-Profile Studio, Project Hub & Trace UI | Live Studio Capture (`127.0.0.1:8765`, `GTX 1050 Ti`) |
+| `v0.9.0` Smart Folder Library, Backend Panel & Draggable Splitter | `v0.9.0` Review Filmstrip, Voiced Preview & VLM Critic |
 | :---: | :---: |
-| ![CodeVideo Studio v0.8.5 UI Showcase](docs/assets/gui_studio_v085_showcase.png) | ![Live CodeVideo Studio Screenshot](docs/screencapture/cvg_01.png) |
-| *Profile switcher, active Project strip, 6-style grid, Colab/Cloud panel, Trace Toolbar & Render History.* | *Real local capture running the Keyframe Filmstrip, 4 GB VLM Critic, Inline Video Preview & GPU Telemetry.* |
+| ![CodeVideo Studio v0.9.0 UI Showcase](docs/assets/gui_studio_v085_showcase.png) | ![CodeVideo Studio v0.9.0 Review Showcase](docs/assets/gui_studio_review_showcase.png) |
+| *Folder dropzone, auto-sorted Asset Library, 6-style grid, Colab/Cloud panel, Trace Toolbar & 12px splitter.* | *Keyframes, inline voiced MP4 preview, timed subtitles & local 4 GB VLM visual critic.* |
 
 ### Profile 2 — 6 Curated 2D Image Styles (Live Engine Output)
 
