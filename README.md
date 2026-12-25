@@ -11,8 +11,7 @@
 
 # CodeVideoGeneration — Tri-Profile Video Production Studio & Pure-Code Engine
 
-**A First-Principles Deep Research Compendium, Tri-Profile Project Studio & Video Compiler (`v0.8.5`)**  
-*Prepared for Kirk LaSalle · December 2026 · Proprietary License — see [LICENSE](LICENSE)*
+**A First-Principles Deep Research Compendium, Tri-Profile Project Studio & Video Compiler (`v0.8.5`)**
 
 > **The Ultimate Goal:** *Code as the deterministic film director, continuity engine, and master compositor—supporting **Animated Slides** (`v0.6.0`), **2D Animation** with **Local 2.5D multi-plane production as default** (`v0.7.0`), and **True Video Production** (voiced local previz today; pluggable **Google Colab Pro / Remote / Cloud** photorealistic I2V & cloning in `v0.8.5`).*
 
