@@ -1,0 +1,12 @@
+{
+  "pipeline": "Universal Artifact-to-Video Compiler",
+  "version": "0.3.0",
+  "stages": [
+    { "stage": "INGEST", "latency_ms": 14 },
+    { "stage": "IR_BUILD", "latency_ms": 8 },
+    { "stage": "SDF_RENDER", "latency_ms": 34 },
+    { "stage": "ACES_POST", "latency_ms": 6 },
+    { "stage": "AUDIO_DSP", "latency_ms": 11 },
+    { "stage": "AVI_MUX", "latency_ms": 9 }
+  ]
+}

@@ -1,0 +1,12 @@
+[package]
+name = "pure_code_video_rs"
+version = "0.6.0"
+edition = "2021"
+description = "Zero-dependency native Rust HD programmatic video & stereo audio engine"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

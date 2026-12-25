@@ -1,0 +1,18 @@
+# Generated media outputs, Scene IRs, and Studio runtime artifacts
+lab/output/
+
+# Python bytecode & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Rust build artifacts
+lab/rust_engine/target/
+
+# OS / Editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

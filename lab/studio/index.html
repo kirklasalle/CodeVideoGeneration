@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-scale="comfortable">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CodeVideo Studio — Universal Artifact-to-Video Compiler</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-stage">Skip to workspace</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="8"/>
+          <rect x="9.5" y="9.5" width="5" height="5" rx="1" transform="rotate(20 12 12)"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-title">CodeVideo Studio</span>
+        <span class="brand-sub">v0.6 · Local</span>
+      </div>
+    </div>
+
+    <nav class="stepper" aria-label="Workflow steps">
+      <button type="button" class="step-btn active" data-step="1" aria-current="step">
+        <span class="step-num">1</span><span class="step-label">Feed Artifacts</span>
+      </button>
+      <button type="button" class="step-btn" data-step="2">
+        <span class="step-num">2</span><span class="step-label">Direct &amp; VLM</span>
+      </button>
+      <button type="button" class="step-btn" data-step="3">
+        <span class="step-num">3</span><span class="step-label">Compile &amp; Render</span>
+      </button>
+      <button type="button" class="step-btn" data-step="4">
+        <span class="step-num">4</span><span class="step-label">Review &amp; Export</span>
+      </button>
+    </nav>
+
+    <div class="topbar-controls">
+      <div id="gpu-pill" class="status-pill" title="Local GPU & Renderer telemetry">
+        <span class="status-dot"></span><span id="gpu-pill-text">Probing…</span>
+      </div>
+
+      <div class="scale-group" role="group" aria-label="Interface size">
+        <button type="button" class="icon-seg" data-scale-btn="compact" title="Compact size" aria-pressed="false">S</button>
+        <button type="button" class="icon-seg active" data-scale-btn="comfortable" title="Comfortable size" aria-pressed="true">M</button>
+        <button type="button" class="icon-seg" data-scale-btn="large" title="Large size" aria-pressed="false">L</button>
+      </div>
+
+      <button type="button" id="theme-toggle" class="theme-btn" aria-label="Switch to light mode" aria-pressed="false" title="Toggle Dark / Light theme">
+        <span id="theme-icon" aria-hidden="true">☀</span>
+        <span id="theme-label">Light</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace" id="workspace">
+    <main id="main-stage" class="pane pane-primary" tabindex="-1">
+      <div id="live-region" class="sr-only" aria-live="polite"></div>
+
+      <!-- STEP 1: FEED ARTIFACTS -->
+      <section class="step-panel active" data-panel="1" aria-labelledby="h-step-1">
+        <div class="panel-header">
+          <h1 id="h-step-1">Feed Any Artifacts</h1>
+          <p class="muted">Drop documents, source code, CSV/JSON data, WAV audio, images, or any binary file. Everything compiles deterministically.</p>
+        </div>
+
+        <div id="dropzone" class="dropzone" role="region" aria-label="Drop artifact files here">
+          <div class="dropzone-icon" aria-hidden="true">↑</div>
+          <p class="dropzone-title">Drag &amp; drop files here</p>
+          <p class="dropzone-sub muted">Markdown, Python, Rust, CSV, JSON, WAV, PNG/JPG, or unknown binaries</p>
+          <div class="btn-row">
+            <label class="btn btn-primary" for="file-input">Choose Files</label>
+            <input id="file-input" type="file" multiple hidden>
+            <button type="button" id="btn-load-samples" class="btn btn-secondary">Load Sample Pack (4)</button>
+          </div>
+        </div>
+
+        <div class="card path-card">
+          <label for="local-path-input" class="field-label">Or add a local file or folder path</label>
+          <div class="inline-form">
+            <input id="local-path-input" type="text" class="input" placeholder="e.g. PRD.md or lab\sample_artifacts">
+            <button type="button" id="btn-add-path" class="btn btn-secondary">Add Path</button>
+          </div>
+        </div>
+
+        <div class="list-header">
+          <h2>Artifact Queue <span id="artifact-count" class="badge badge-neutral">0</span></h2>
+          <button type="button" id="btn-clear-artifacts" class="btn-link" hidden>Clear all</button>
+        </div>
+        <ul id="artifact-list" class="artifact-list" aria-label="Queued artifacts"></ul>
+        <p id="artifact-empty" class="empty-note muted">No artifacts queued yet. Load the 4-artifact sample pack above to explore immediately.</p>
+
+        <div class="step-footer">
+          <span class="muted">Step 1 of 4</span>
+          <button type="button" class="btn btn-primary" data-goto="2">Next: Direct &amp; VLM →</button>
+        </div>
+      </section>
+
+      <!-- STEP 2: DIRECT & VLM -->
+      <section class="step-panel" data-panel="2" aria-labelledby="h-step-2">
+        <div class="panel-header">
+          <h1 id="h-step-2">Direct &amp; Configure</h1>
+          <p class="muted">Choose resolution, motion feel, and optional local Vision LLM enrichment (`Ollama` or `llama.cpp`).</p>
+        </div>
+
+        <div class="card">
+          <label for="film-title" class="field-label">Film Title</label>
+          <input id="film-title" type="text" class="input" value="Universal Artifact Film">
+
+          <div class="field-group">
+            <span class="field-label">Resolution Preset</span>
+            <div class="preset-grid" role="group" aria-label="Resolution presets">
+              <button type="button" class="preset-btn active" data-w="640" data-h="360"><strong>360p Fast</strong><span>640×360</span></button>
+              <button type="button" class="preset-btn" data-w="854" data-h="480"><strong>480p</strong><span>854×480</span></button>
+              <button type="button" class="preset-btn" data-w="1280" data-h="720"><strong>720p HD</strong><span>1280×720</span></button>
+              <button type="button" class="preset-btn" data-w="360" data-h="640"><strong>9:16 Vertical</strong><span>360×640</span></button>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div>
+              <label for="opt-width" class="field-label">Width (px)</label>
+              <input id="opt-width" type="number" class="input" min="160" max="3840" value="640">
+            </div>
+            <div>
+              <label for="opt-height" class="field-label">Height (px)</label>
+              <input id="opt-height" type="number" class="input" min="120" max="2160" value="360">
+            </div>
+            <div>
+              <label for="opt-fps" class="field-label">Frame Rate</label>
+              <select id="opt-fps" class="input">
+                <option value="24">24 fps (Cinema)</option>
+                <option value="30" selected>30 fps (Smooth)</option>
+                <option value="60">60 fps (Ultra)</option>
+              </select>
+            </div>
+            <div>
+              <label for="opt-samples" class="field-label">Shutter Blur</label>
+              <select id="opt-samples" class="input">
+                <option value="1">1× (Sharp / Fast)</option>
+                <option value="2" selected>2× (Balanced)</option>
+                <option value="4">4× (Cinema 180°)</option>
+              </select>
+            </div>
+            <div>
+              <label for="opt-act-dur" class="field-label">Seconds / Act: <strong id="act-dur-val">2.4s</strong></label>
+              <input id="opt-act-dur" type="range" min="1.0" max="6.0" step="0.2" value="2.4" class="slider">
+            </div>
+            <div>
+              <label for="opt-format" class="field-label">Output Format &amp; Codec</label>
+              <select id="opt-format" class="input">
+                <option value="mp4_h264" selected>MP4 — H.264 / NVENC (~98% smaller)</option>
+                <option value="mp4_hevc">MP4 — HEVC / NVENC</option>
+                <option value="mkv_av1">MKV — AV1 (10-bit + Opus)</option>
+                <option value="avi_raw">AVI — Uncompressed BGR24 Master</option>
+              </select>
+            </div>
+            <div>
+              <label for="opt-audio-mode" class="field-label">WAV Audio Handling</label>
+              <select id="opt-audio-mode" class="input">
+                <option value="mix" selected>Ducked Mix (WAV + Soft Synth Bed)</option>
+                <option value="passthrough">Pure WAV Passthrough</option>
+                <option value="synth">Procedural Synth Only</option>
+              </select>
+            </div>
+            <div>
+              <label for="opt-output" class="field-label">Output Filename</label>
+              <input id="opt-output" type="text" class="input" value="studio_film.mp4">
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head-row">
+            <div>
+              <h2>Local Vision LLM</h2>
+              <p class="muted small">Enriches image artifacts &amp; powers Step 4 Visual Critic. Guardrails tuned for 4 GB VRAM.</p>
+            </div>
+            <button type="button" id="btn-probe-vlm" class="btn btn-ghost btn-sm">Refresh Servers</button>
+          </div>
+
+          <div class="server-pills">
+            <span id="pill-ollama" class="status-pill"><span class="status-dot"></span>Ollama :11434</span>
+            <span id="pill-llamacpp" class="status-pill"><span class="status-dot"></span>llama.cpp :8080</span>
+          </div>
+
+          <div class="form-grid">
+            <div>
+              <label for="vlm-backend" class="field-label">VLM Backend</label>
+              <select id="vlm-backend" class="input">
+                <option value="none" selected>Off (Pure Code Only)</option>
+                <option value="auto">Auto (Prefer llama.cpp)</option>
+                <option value="ollama">Ollama Server</option>
+                <option value="llamacpp">llama.cpp (llama-server)</option>
+              </select>
+            </div>
+            <div>
+              <label for="vlm-model" class="field-label">Model (4 GB Best: qwen3-vl:2b)</label>
+              <input id="vlm-model" list="vlm-model-list" class="input" value="qwen3-vl:2b">
+              <datalist id="vlm-model-list">
+                <option value="qwen3-vl:2b">
+                <option value="moondream:latest">
+                <option value="ibm/granite-docling:latest">
+                <option value="qwen3-vl:4b">
+              </datalist>
+            </div>
+          </div>
+
+          <details class="details-box">
+            <summary>Advanced VRAM Guardrails</summary>
+            <div class="form-grid details-inner">
+              <div>
+                <label for="vlm-num-ctx" class="field-label">Context Window (`num_ctx`)</label>
+                <input id="vlm-num-ctx" type="number" class="input" min="512" max="8192" step="256" value="2048">
+              </div>
+              <div>
+                <label for="vlm-max-dim" class="field-label">Max Image Side (px)</label>
+                <input id="vlm-max-dim" type="number" class="input" min="256" max="1280" step="64" value="640">
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <details class="card details-box">
+          <summary>Advanced: Inspect / Edit Canonical Scene IR JSON</summary>
+          <div class="details-inner">
+            <div class="btn-row">
+              <button type="button" id="btn-preview-ir" class="btn btn-secondary btn-sm">Compile IR Preview</button>
+              <button type="button" id="btn-clear-ir-edit" class="btn btn-ghost btn-sm">Reset to Auto-Compile</button>
+            </div>
+            <textarea id="ir-editor" class="code-area" rows="10" spellcheck="false" placeholder="Click 'Compile IR Preview' to inspect or hand-edit the deterministic Scene IR JSON before rendering."></textarea>
+          </div>
+        </details>
+
+        <div class="step-footer">
+          <button type="button" class="btn btn-secondary" data-goto="1">← Back</button>
+          <button type="button" class="btn btn-primary" data-goto="3">Next: Compile &amp; Render →</button>
+        </div>
+      </section>
+
+      <!-- STEP 3: COMPILE & RENDER -->
+      <section class="step-panel" data-panel="3" aria-labelledby="h-step-3">
+        <div class="panel-header">
+          <h1 id="h-step-3">Compile &amp; Render</h1>
+          <p class="muted">Zero-crate native Rust HD backend renders all acts in parallel, verifies binary A/V sync, and extracts keyframes.</p>
+        </div>
+
+        <div id="preflight-card" class="card summary-grid"></div>
+
+        <div class="cta-bar">
+          <button type="button" id="btn-render" class="btn btn-primary btn-lg">Compile &amp; Render Video</button>
+          <span id="render-state-label" class="muted">Ready to compile</span>
+        </div>
+
+        <div class="card">
+          <div class="progress-head">
+            <span id="progress-stage">Idle</span>
+            <strong id="progress-pct">0%</strong>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar-wrap">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+
+          <div class="pipeline-stages">
+            <div class="pipe-item" data-stage="ingest">1. Ingest &amp; IR</div>
+            <div class="pipe-item" data-stage="render">2. Rust HD Render</div>
+            <div class="pipe-item" data-stage="verify">3. Verify AVI</div>
+            <div class="pipe-item" data-stage="keyframes">4. Keyframes</div>
+          </div>
+
+          <div id="verify-badges" class="badge-row" hidden></div>
+        </div>
+
+        <details class="card details-box" open>
+          <summary>Live Compiler &amp; Verification Log</summary>
+          <pre id="render-log" class="log-box">Waiting for render…</pre>
+        </details>
+
+        <div class="step-footer">
+          <button type="button" class="btn btn-secondary" data-goto="2">← Back</button>
+          <button type="button" id="btn-to-review" class="btn btn-primary" data-goto="4" disabled>Next: Review &amp; Export →</button>
+        </div>
+      </section>
+
+      <!-- STEP 4: REVIEW & EXPORT -->
+      <section class="step-panel" data-panel="4" aria-labelledby="h-step-4">
+        <div class="panel-header">
+          <h1 id="h-step-4">Review, QA &amp; Export</h1>
+          <p class="muted">Inspect every rendered act keyframe, run your local VLM visual critic, or export H.264 / AV1.</p>
+        </div>
+
+        <div class="card">
+          <h2>Act Keyframe Filmstrip</h2>
+          <div id="filmstrip" class="filmstrip" role="listbox" aria-label="Rendered act keyframes"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head-row">
+            <div>
+              <h2>Local VLM Visual Critic</h2>
+              <p class="muted small">Inspects the currently selected keyframe using Ollama or llama.cpp (auto-unloads 4 GB VRAM).</p>
+            </div>
+            <button type="button" id="btn-run-critic" class="btn btn-primary btn-sm">Run Visual Critic</button>
+          </div>
+          <div id="critic-result" class="critic-box muted">Select a keyframe and click “Run Visual Critic” to audit layout, readability, and clipping.</div>
+        </div>
+
+        <div class="card" id="video-preview-card" hidden>
+          <h2>Inline Video Preview</h2>
+          <video id="studio-video-player" class="preview-frame" controls preload="metadata"></video>
+        </div>
+
+        <div class="card">
+          <h2>Output &amp; Delivery</h2>
+          <div class="btn-row">
+            <button type="button" id="btn-play-avi" class="btn btn-primary">Open in Media Player</button>
+            <button type="button" id="btn-open-folder" class="btn btn-secondary">Open Output Folder</button>
+            <a id="btn-download-ir" class="btn btn-secondary" href="/api/ir/download" download="scene_ir.json">Download Scene IR</a>
+          </div>
+
+          <div class="copy-block">
+            <div class="copy-head"><span>FFmpeg H.264 MP4 (Web Faststart)</span><button type="button" class="btn btn-ghost btn-sm" data-copy="ff-h264">Copy</button></div>
+            <code id="ff-h264" class="cmd-code">—</code>
+          </div>
+          <div class="copy-block">
+            <div class="copy-head"><span>FFmpeg 10-bit AV1 MKV (Royalty-Free)</span><button type="button" class="btn btn-ghost btn-sm" data-copy="ff-av1">Copy</button></div>
+            <code id="ff-av1" class="cmd-code">—</code>
+          </div>
+        </div>
+
+        <div class="step-footer">
+          <button type="button" class="btn btn-secondary" data-goto="3">← Back</button>
+          <button type="button" class="btn btn-secondary" data-goto="1">Start New Film</button>
+        </div>
+      </section>
+    </main>
+
+    <div id="pane-resizer" class="resizer" role="separator" aria-orientation="vertical" aria-label="Resize preview pane" tabindex="0" title="Drag or use Left/Right arrows to resize. Double-click to reset."></div>
+
+    <aside class="pane pane-inspector" aria-label="Live preview and inspector">
+      <div class="inspector-head">
+        <span class="inspector-kicker" id="inspector-kicker">LIVE PREVIEW</span>
+        <h2 id="inspector-title">Act Storyboard</h2>
+      </div>
+      <div id="inspector-body" class="inspector-body"></div>
+    </aside>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
