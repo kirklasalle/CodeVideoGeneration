@@ -1,11 +1,50 @@
-# Pure Software Code Video Generation vs. Video Generation LLMs
+![CodeVideoGeneration v0.8.5 Banner](docs/assets/readme_banner.png)
+
+<p align="center">
+  <img alt="Release v0.8.5" src="https://img.shields.io/badge/release-v0.8.5-38bdf8?style=flat-square">
+  <img alt="Rust 0 Crates" src="https://img.shields.io/badge/Rust-0%20crates%20%C2%B7%200%20unsafe-f97316?style=flat-square">
+  <img alt="Python Stdlib Core" src="https://img.shields.io/badge/Python-stdlib%20core-34d399?style=flat-square">
+  <img alt="Local 2.5D Default" src="https://img.shields.io/badge/Local%202.5D-default%20%240.00-f59e0b?style=flat-square">
+  <a href="wiki/Home.md"><img alt="Illustrated Wiki" src="https://img.shields.io/badge/Wiki-10%20illustrated%20pages-a78bfa?style=flat-square"></a>
+  <a href="LICENSE"><img alt="Proprietary License" src="https://img.shields.io/badge/License-Proprietary-64748b?style=flat-square"></a>
+</p>
+
+# CodeVideoGeneration — Tri-Profile Video Production Studio & Pure-Code Engine
 
 **A First-Principles Deep Research Compendium, Tri-Profile Project Studio & Video Compiler (`v0.8.5`)**  
 *Prepared for Kirk LaSalle · December 2026 · Proprietary License — see [LICENSE](LICENSE)*
 
-> **The Ultimate Goal:** *Code as the deterministic film director, continuity engine, and master compositor—supporting **Animated Slides** (`v0.6.0`), **2D Animation** with **Local 2.5D multi-plane production as default** (`v0.7.0`), and **True Video Production** (voiced local previz today; pluggable Colab/Remote/Cloud photorealistic I2V & cloning in Phase 3+).*
+> **The Ultimate Goal:** *Code as the deterministic film director, continuity engine, and master compositor—supporting **Animated Slides** (`v0.6.0`), **2D Animation** with **Local 2.5D multi-plane production as default** (`v0.7.0`), and **True Video Production** (voiced local previz today; pluggable **Google Colab Pro / Remote / Cloud** photorealistic I2V & cloning in `v0.8.5`).*
 
 > **Official Illustrated Wiki (`v0.8.5`):** Start at **[wiki/Home.md](wiki/Home.md)** for live engine animations, the 6-style 2D visual matrix, benchmark & unit-economics charts, Google Colab Pro setup, `StoryIR`/`SceneIR` specs, Project Management workflows, Trace Logging, and Security Threat Model.
+
+---
+
+## Live Engine Animations & Studio GUI Showcase
+
+### Real Rendered Outputs (Generated Directly by This Repo)
+
+| Pure-Code Rust HD Engine (`0` Crates · FFmpeg Pipe) | Local 2.5D Multi-Plane Animation (Default) |
+| :---: | :---: |
+| ![Pure-Code Rust HD Animation](wiki/assets/anim_pure_code_pipeline.gif) | ![Local 2.5D Parallax Animation](wiki/assets/anim_local_25d_parallax.gif) |
+| *Analytical SDFs, linear HDR compositing, 180° shutter motion blur, ACES Filmic & IGN dithering.* | *Overscanned `1.28×` backdrop, breathing hero plate, foreground fireflies & RMS voice-locked cadence.* |
+
+### CodeVideo Studio GUI (`v0.8.5` Architecture & Live Capture)
+
+| `v0.8.5` Tri-Profile Studio, Project Hub & Trace UI | Live Studio Capture (`127.0.0.1:8765`, `GTX 1050 Ti`) |
+| :---: | :---: |
+| ![CodeVideo Studio v0.8.5 UI Showcase](docs/assets/gui_studio_v085_showcase.png) | ![Live CodeVideo Studio Screenshot](docs/screencapture/cvg_01.png) |
+| *Profile switcher, active Project strip, 6-style grid, Colab/Cloud panel, Trace Toolbar & Render History.* | *Real local capture running the Keyframe Filmstrip, 4 GB VLM Critic, Inline Video Preview & GPU Telemetry.* |
+
+### Profile 2 — 6 Curated 2D Image Styles (Live Engine Output)
+
+![Profile 2 Curated 2D Image Style Matrix](wiki/assets/style_matrix_2d.png)
+
+### Verified Throughput & Direct-Pipe Compression Benchmarks
+
+![Verified Engine Benchmarks](wiki/assets/chart_benchmarks.png)
+
+---
 
 Modern video generation has bifurcated into two fundamentally distinct computational paradigms—and is rapidly converging on a third:
 
@@ -19,20 +58,24 @@ Modern video generation has bifurcated into two fundamentally distinct computati
 
 ```mermaid
 flowchart TD
-    Root["CodeVideoGeneration (v0.6.0)"]
-    Root --> Studio["Local Web Studio UI\n(lab/studio/ - Dark/Light + S/M/L)"]
+    Root["CodeVideoGeneration (v0.8.5)"]
+    Root --> Launch["start_cvg.bat\n(8-Point Preflight + Menu)"]
+    Root --> Studio["Tri-Profile Studio UI\n(Slides · 2D Local 2.5D · Cinema)"]
+    Root --> Proj["Project Hub & Tracing\n(lab/projects/ · _logs/)"]
+    Root --> Wiki["Illustrated Wiki\n(wiki/ - 10 Pages + GIFs/Charts)"]
     Root --> Mono["6-Part Research Monograph\n(docs/01 - 06)"]
+    Root --> Providers["Compute Providers\n(Local · Colab L4 · Veo · fal.ai)"]
     Root --> Compiler["Universal Artifact Compiler\n(lab/artifact_to_video.py)"]
-    Root --> EngDocs["Product, Arch & Reference\n(PRD, ARCHITECTURE, API, GLOSSARY)"]
-    Root --> Guides["6 Practical Guides\n(docs/guides/)"]
-    Root --> PyLab["Factored Python Engine\n(lab/engine/ - stdlib only)"]
+    Root --> PyLab["Factored Python Engine\n(lab/engine/ - stdlib core)"]
     Root --> RsLab["Native Rust HD Engine\n(lab/rust_engine/ - zero crates)"]
 
-    Mono --> Compiler
+    Launch --> Studio
+    Studio --> Proj
+    Studio --> Providers
+    Studio --> Compiler
     Compiler --> PyLab
     Compiler --> RsLab
-    EngDocs --> RsLab
-    PyLab --> Ver["Binary & Determinism Verifier\n(lab/verify_avi.py)"]
+    PyLab --> Ver["Binary & ffprobe Verifier\n(lab/verify_avi.py · ffprobe)"]
     RsLab --> Ver
 ```
 
@@ -89,10 +132,14 @@ flowchart TD
 
 ---
 
-## Quick Start (`v0.6.0` — Streaming MP4/MKV/AVI & WAV Audio Mixing)
+## Quick Start (`v0.8.5` — One-Click Launcher, Local 2.5D & Colab Pro)
 
 ```powershell
-# 0. Launch the Local Web Studio (Clean 4-step UI, Dark/Light toggle, S/M/L sizing, Drag-and-Drop, inline MP4 player)
+# 0. One-click Launcher (8-point preflight checks + interactive menu [1]-[8])
+.\start_cvg.bat
+# Press [1] (or Enter) to open CodeVideo Studio v0.8.5 at http://127.0.0.1:8765
+
+# Or launch Studio directly without the menu:
 python lab\studio_server.py
 
 # 1. Build the zero-crate native Rust HD renderer (supports demo, --scene-ir, --pipe-ffmpeg & WAV audio)
